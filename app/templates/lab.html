@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Transaction lab · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Transaction lab</h1>
+  <div class="sub">
+    ACID and concurrency, demonstrated on the live database. Two-session demos open two
+    real MySQL connections — locks genuinely block, dirty reads genuinely happen.
+    Demos that commit clean up after themselves.
+  </div>
+  <div class="rule"></div>
+</div>
+
+{% set sections = [] %}
+{% for d in demos %}
+  {% if d.section not in sections %}{% set _ = sections.append(d.section) %}{% endif %}
+{% endfor %}
+
+{% for section in sections %}
+<div class="lab-section">{{ section }}</div>
+
+  {% for d in demos if d.section == section %}
+  {% set r = results.get(d.code) %}
+  <details class="lab-card" id="demo-{{ d.code }}" {{ 'open' if r }}>
+    <summary class="lab-summary">
+      <span class="lab-code">{{ d.code }}</span>
+      <span>
+        <div class="lab-title">{{ d.title }}</div>
+        <div class="lab-blurb">{{ d.blurb }}</div>
+      </span>
+      <span class="lab-right">
+        {% if r %}
+        <span class="status-pill status-{{ r.status }}">{{ r.status | replace('_', ' ') }}</span>
+        {% else %}
+        <span class="status-pill status-idle">not run</span>
+        {% endif %}
+        <form method="post" action="{{ url_for('lab.run', code=d.code) }}">
+          <button class="btn btn-sm {{ 'btn-sell' if d.tone == 'red' else ('btn-buy' if d.tone == 'green' else '') }}"
+                  type="submit">Run</button>
+        </form>
+      </span>
+    </summary>
+
+    <div class="lab-body">
+      {% if r %}
+
+      <div class="stack" style="--gap:14px">
+        <div>
+          {% for s in r.steps %}
+          <div class="step">
+            <span class="step-session {{ 's2' if s.session == 'S2' }}">{{ s.session }}</span>
+            <div class="step-content">
+              <div class="step-label">{{ s.label }}</div>
+              <pre class="sql">{{ s.sql }}</pre>
+              {% if s.result %}
+              <div class="step-result {{ 'err' if 'ERROR' in s.result }}">→ {{ s.result }}</div>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        {% for t in r.tables %}
+        <div class="panel" style="margin-top:14px">
+          <div class="panel-head"><span class="panel-title">{{ t.title }}</span></div>
+          <div class="panel-body tight table-scroll">
+            <table class="grid">
+              <thead><tr>{% for c in t.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+              <tbody>
+                {% for row in t.rows %}
+                <tr>{% for cell in row %}<td class="{{ 'num' if cell is number }}">{{ cell }}</td>{% endfor %}</tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endfor %}
+
+        <div class="verdict {{ r.status }}">
+          <b>{{ r.headline }}</b>
+          {{ r.detail }}
+          <div class="meta">ran at {{ r.ran_at }} · {{ r.elapsed_ms }} ms · results persisted to audit_log</div>
+        </div>
+      </div>
+
+      {% else %}
+      <div class="empty">Not run in this session yet. Hit <b>Run</b> to execute it against the live database.</div>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+{% endfor %}
+
+<div class="lab-section">Lab audit trail</div>
+<div class="panel">
+  <div class="panel-head">
+    <span class="panel-title">audit_log — category LAB</span>
+    <span class="panel-aside">latest {{ audit|length }}</span>
+  </div>
+  <div class="panel-body tight table-scroll">
+    {% if audit %}
+    <table class="grid">
+      <thead><tr><th>#</th><th>Demo</th><th>Status</th><th>Message</th><th>When</th></tr></thead>
+      <tbody>
+        {% for a in audit %}
+        <tr>
+          <td class="num cell-sub">{{ a.log_id }}</td>
+          <td class="num cell-main">{{ a.ref_id }}</td>
+          <td>
+            <span class="tag {{ 'tag-buy' if a.status in ('COMMITTED',) else ('tag-pending' if a.status == 'ROLLED_BACK' else 'tag-sell') }}">
+              {{ a.status }}
+            </span>
+          </td>
+          <td class="cell-sub" style="text-align:left">{{ a.message }}</td>
+          <td class="num cell-sub">{{ a.created_at|dt_short }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">Nothing yet — every demo run writes a row here.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

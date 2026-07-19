@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pnl, pnl_pct %}
+{% block title %}Portfolio · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Client portfolios</h1>
+  <div class="sub">Open positions grouped by account, marked to the latest tick.</div>
+  <div class="rule"></div>
+</div>
+
+<div class="stack">
+
+  <div class="stat-row">
+    <div class="stat">
+      <div class="k">Invested</div>
+      <div class="v">₹{{ totals.invested|inr0 }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Market value</div>
+      <div class="v">₹{{ totals.market_value|inr0 }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Unrealised P&amp;L</div>
+      <div class="v {{ 'gain' if totals.pnl >= 0 else 'loss' }}">{{ totals.pnl|signed(0) }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Open positions</div>
+      <div class="v">{{ totals.positions }}</div>
+    </div>
+  </div>
+
+  {% for account_id, positions in grouped %}
+  {% set meta = account_meta[account_id] %}
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">
+        {{ meta.client_name }} — account {{ account_id }}
+      </span>
+      <span class="panel-aside">
+        cash ₹{{ meta.cash_bal|inr0 }} ·
+        blocked ₹{{ meta.margin_used|inr0 }} ·
+        free ₹{{ meta.avail_margin|inr0 }}
+      </span>
+    </div>
+    <div class="panel-body tight table-scroll">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>Stock</th><th>Sector</th><th>Qty</th><th>Avg cost</th>
+            <th>LTP</th><th>Invested</th><th>Value</th><th>P&amp;L</th><th>%</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in positions %}
+          <tr>
+            <td>
+              <div class="cell-main">{{ p.symbol }}</div>
+              <div class="cell-sub">{{ p.company_name }}</div>
+            </td>
+            <td class="cell-sub">{{ p.sector }}</td>
+            <td class="num">{{ p.net_qty }}</td>
+            <td class="num">{{ p.avg_price|inr }}</td>
+            <td class="num">{{ p.current_price|inr }}</td>
+            <td class="num">₹{{ p.invested_value|inr0 }}</td>
+            <td class="num">₹{{ p.market_value|inr0 }}</td>
+            <td>{{ pnl(p.unrealized_pnl) }}</td>
+            <td>{{ pnl_pct(p.pnl_pct) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="panel"><div class="empty">No open positions anywhere on the book.</div></div>
+  {% endfor %}
+
+</div>
+{% endblock %}

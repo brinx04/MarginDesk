@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Analytics · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Analytics</h1>
+  <div class="sub">A curated set of read-only queries over the live book. Pick one to run it.</div>
+  <div class="rule"></div>
+</div>
+
+<div class="cols cols-sidebar">
+
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">Query library</span>
+      <span class="panel-aside">{{ queries|length }}</span>
+    </div>
+    <div class="panel-body tight query-list">
+      {% for q in queries %}
+      <a href="{{ url_for('analytics.index', q=q.key) }}"
+         class="{{ 'active' if active and active.key == q.key }}">{{ q.title }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="stack">
+    {% if active %}
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">{{ active.title }}</span>
+        <span class="panel-aside">{{ rows|length }} row{{ 's' if rows|length != 1 }}</span>
+      </div>
+      <div class="panel-body" style="padding-bottom:0">
+        <p style="font-size:.76rem; color:var(--muted); margin-bottom:12px">{{ active.blurb }}</p>
+        <pre class="sql">{{ active.sql | trim }}</pre>
+      </div>
+      <div class="panel-body tight table-scroll" style="margin-top:14px">
+        {% if rows %}
+        <table class="grid">
+          <thead>
+            <tr>{% for c in columns %}<th>{{ c | replace('_', ' ') }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              {% for c in columns %}
+              {% set v = row[c] %}
+              <td class="{{ 'num' if v is number }}">
+                {%- if v is none %}—
+                {%- elif v is number and v is not integer %}{{ v|inr }}
+                {%- else %}{{ v }}
+                {%- endif -%}
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="empty">The query ran fine — it just returned no rows right now.</div>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="panel">
+      <div class="empty" style="padding:60px 20px">
+        Select a query from the library.<br/>
+        The same set lives in <code>database/analytics.sql</code> for CLI use.
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

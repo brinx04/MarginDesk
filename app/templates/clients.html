@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_tag %}
+{% block title %}Clients · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Client register</h1>
+  <div class="sub">Onboarding, account status and funds movement — all through stored procedures.</div>
+  <div class="rule"></div>
+</div>
+
+<div class="cols cols-sidebar">
+
+  <div class="stack">
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Onboard a client</span>
+        <span class="panel-aside">sp_open_client</span>
+      </div>
+      <div class="panel-body">
+        <form method="post" action="{{ url_for('clients.open_client') }}">
+          <div class="field">
+            <label>Full name</label>
+            <input name="name" required maxlength="100" placeholder="e.g. Nandini Deshpande"/>
+          </div>
+          <div class="field">
+            <label>Email</label>
+            <input name="email" type="email" required maxlength="100"/>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label>Phone</label>
+              <input name="phone" required pattern="[0-9]{10}" maxlength="10" placeholder="10 digits"/>
+            </div>
+            <div class="field">
+              <label>PAN</label>
+              <input name="pan" required pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" maxlength="10"
+                     placeholder="ABCPD1234E" style="text-transform:uppercase"/>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label>Risk level</label>
+              <select name="risk">
+                <option>LOW</option>
+                <option selected>MEDIUM</option>
+                <option>HIGH</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Opening deposit ₹</label>
+              <input name="deposit" type="number" min="0" step="1000" value="100000"/>
+            </div>
+          </div>
+          <button class="btn btn-block" type="submit">Open account</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Move funds</span>
+        <span class="panel-aside">sp_cash_deposit / _withdraw</span>
+      </div>
+      <div class="panel-body">
+        <form method="post" action="{{ url_for('clients.funds') }}">
+          <div class="field">
+            <label>Account</label>
+            <select name="account_id">
+              {% for a in accounts %}
+              <option value="{{ a.account_id }}">{{ a.account_id }} — {{ a.client_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label>Direction</label>
+              <select name="direction">
+                <option value="DEPOSIT">Deposit</option>
+                <option value="WITHDRAWAL">Withdraw</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Amount ₹</label>
+              <input name="amount" type="number" min="1" step="500" required/>
+            </div>
+          </div>
+          <button class="btn btn-quiet btn-block" type="submit">Post entry</button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="stack">
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Accounts</span>
+        <span class="panel-aside">{{ accounts|length }} on record</span>
+      </div>
+      <div class="panel-body tight table-scroll">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th>Client</th><th>Account</th><th>Demat</th><th>Risk</th>
+              <th>Status</th><th>Cash</th><th>Blocked</th><th>Free</th><th>Positions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in accounts %}
+            <tr>
+              <td>
+                <div class="cell-main">{{ a.client_name }}</div>
+                <div class="cell-sub">{{ a.email }} · PAN {{ a.pan_no }}</div>
+              </td>
+              <td class="num">{{ a.account_id }}</td>
+              <td class="num cell-sub">{{ a.dp_id }}/{{ a.bo_id }}</td>
+              <td><span class="tag tag-{{ a.risk_level|lower }}">{{ a.risk_level }}</span></td>
+              <td>{{ status_tag(a.status) }}</td>
+              <td class="num">₹{{ a.cash_bal|inr0 }}</td>
+              <td class="num">₹{{ a.margin_used|inr0 }}</td>
+              <td class="num">₹{{ a.avail_margin|inr0 }}</td>
+              <td class="num">{{ a.open_positions }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Cash journal</span>
+        <span class="panel-aside">latest {{ journal|length }} entries</span>
+      </div>
+      <div class="panel-body tight table-scroll">
+        {% if journal %}
+        <table class="grid">
+          <thead>
+            <tr><th>#</th><th>Client</th><th>Type</th><th>Amount</th><th>Note</th><th>When</th></tr>
+          </thead>
+          <tbody>
+            {% for j in journal %}
+            <tr>
+              <td class="num cell-sub">{{ j.txn_id }}</td>
+              <td>{{ j.client_name }} <span class="cell-sub">· {{ j.account_id }}</span></td>
+              <td>
+                <span class="tag {{ 'tag-buy' if j.txn_type == 'DEPOSIT' else 'tag-sell' }}">{{ j.txn_type }}</span>
+              </td>
+              <td class="num">₹{{ j.amount|inr }}</td>
+              <td class="cell-sub" style="text-align:left">{{ j.note }}</td>
+              <td class="num cell-sub">{{ j.created_at|dt_short }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="empty">No cash movements recorded.</div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

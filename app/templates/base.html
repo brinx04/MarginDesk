@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>{% block title %}MarginDesk{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}"/>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%2323261f'/><text x='8' y='12' font-size='11' font-family='Georgia' fill='%23f1eee7' text-anchor='middle'>M</text></svg>"/>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="masthead-top">
+      <a class="brand" href="{{ url_for('dashboard.index') }}">Margin<em>Desk</em></a>
+      <span class="brand-sub">Margin trading &middot; brokerage back-office</span>
+      <div class="session-meta">
+        <span class="session-dot"></span>
+        <span>SIM SESSION &middot; {{ session_date }}</span>
+      </div>
+    </div>
+    <nav class="mainnav">
+      <a href="{{ url_for('dashboard.index') }}"  class="{{ 'active' if request.blueprint == 'dashboard' }}">Dashboard</a>
+      <a href="{{ url_for('orders.blotter') }}"   class="{{ 'active' if request.blueprint == 'orders' }}">Order blotter</a>
+      <a href="{{ url_for('portfolio.positions') }}" class="{{ 'active' if request.blueprint == 'portfolio' }}">Portfolio</a>
+      <a href="{{ url_for('clients.index') }}"    class="{{ 'active' if request.blueprint == 'clients' }}">Clients</a>
+      <a href="{{ url_for('risk.desk') }}"        class="{{ 'active' if request.blueprint == 'risk' }}">Risk desk</a>
+      <a href="{{ url_for('analytics.index') }}"  class="{{ 'active' if request.blueprint == 'analytics' }}">Analytics</a>
+      <a href="{{ url_for('lab.index') }}"        class="{{ 'active' if request.blueprint == 'lab' }}">Transaction lab</a>
+    </nav>
+  </div>
+</header>
+
+{% if ticker %}
+<div class="tickerbar">
+  <div class="tickerbar-inner">
+    {% for t in ticker %}
+    <span class="tick"><b>{{ t.symbol }}</b> {{ t.current_price|inr }}
+      <span class="{{ 'up' if t.day_chg >= 0 else 'down' }}">{{ t.day_chg|pct }}</span>
+    </span>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<main class="wrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flashes">
+      {% for category, message in messages %}
+      <div class="flash {{ category }}">
+        <span>{{ '✓' if category == 'success' else '✕' }}</span>
+        <span>{{ message }}</span>
+        <button class="close" onclick="this.closest('.flash').remove()">×</button>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <span>MySQL 8.0 &middot; margin_trading_db</span>
+    <span>12 tables &middot; 3 triggers &middot; 7 procedures &middot; 5 views</span>
+    <span class="right">simulated market &mdash; not investment advice</span>
+  </div>
+</footer>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

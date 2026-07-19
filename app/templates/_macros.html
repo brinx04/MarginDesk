@@ -1,0 +1,108 @@
+{# Shared fragments: tags, P&L cells, the order ticket. #}
+
+{% macro side_tag(side) -%}
+<span class="tag tag-{{ side|lower }}">{{ side }}</span>
+{%- endmacro %}
+
+{% macro status_tag(status) -%}
+<span class="tag tag-{{ status|lower }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro pnl(value, decimals=2) -%}
+<span class="num {{ 'gain' if value > 0 else ('loss' if value < 0 else 'flat') }}">{{ value|signed(decimals) }}</span>
+{%- endmacro %}
+
+{% macro pnl_pct(value) -%}
+<span class="num {{ 'gain' if value > 0 else ('loss' if value < 0 else 'flat') }}">{{ value|pct }}</span>
+{%- endmacro %}
+
+{% macro order_ticket(accounts, stocks, next_url) %}
+<div class="panel">
+  <div class="panel-head">
+    <span class="panel-title">Order ticket</span>
+    <span class="panel-aside">sp_place_order</span>
+  </div>
+  <div class="panel-body">
+    <form id="order-ticket" method="post" action="{{ url_for('orders.place') }}">
+      <input type="hidden" name="side" value="BUY"/>
+      <input type="hidden" name="next" value="{{ next_url }}"/>
+
+      <div class="side-toggle">
+        <button type="button" id="side-buy" class="on-buy">BUY</button>
+        <button type="button" id="side-sell">SELL</button>
+      </div>
+
+      <div class="field">
+        <label>Account</label>
+        <select name="account_id">
+          {% for a in accounts %}
+          <option value="{{ a.account_id }}" data-avail="{{ a.avail_margin }}">
+            {{ a.account_id }} — {{ a.client_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Stock</label>
+        <select name="stock_id">
+          {% for s in stocks %}
+          <option value="{{ s.stock_id }}">{{ s.symbol }} — {{ s.company_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Quantity</label>
+          <input type="number" name="qty" min="1" step="1" placeholder="0" required/>
+        </div>
+        <div class="field">
+          <label>Price ₹</label>
+          <input type="number" name="price" min="0.01" step="0.01" required/>
+        </div>
+      </div>
+
+      <div class="hint">
+        <span>Order value</span>
+        <span>₹<b id="ticket-value">0.00</b></span>
+      </div>
+      <div class="hint">
+        <span>Free margin</span>
+        <span>₹<b id="ticket-margin">—</b></span>
+      </div>
+
+      <button type="submit" id="ticket-submit" class="btn btn-buy btn-block">Buy</button>
+    </form>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro watchlist_panel(stocks, tick_action=true) %}
+<div class="panel">
+  <div class="panel-head">
+    <span class="panel-title">Market watch</span>
+    {% if tick_action %}
+    <form method="post" action="{{ url_for('dashboard.tick') }}">
+      <button class="btn btn-quiet btn-sm" type="submit" title="Simulate one market tick">tick ↻</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="panel-body tight">
+    <table class="grid">
+      <tbody>
+        {% for s in stocks %}
+        <tr data-pick-stock="{{ s.stock_id }}" style="cursor:pointer" title="Load into ticket">
+          <td>
+            <div class="cell-main">{{ s.symbol }}</div>
+            <div class="cell-sub">{{ s.sector }}</div>
+          </td>
+          <td class="num">{{ s.current_price|inr }}</td>
+          <td>{{ pnl_pct(s.day_chg) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endmacro %}

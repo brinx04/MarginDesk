@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import side_tag, status_tag, order_ticket, watchlist_panel %}
+{% block title %}Order blotter · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Order blotter</h1>
+  <div class="sub">Every order on record, with fills. Filter by side or state.</div>
+  <div class="rule"></div>
+</div>
+
+<div class="cols cols-sidebar">
+
+  <div class="stack">
+    {{ order_ticket(ticket_accounts, watchlist, url_for('orders.blotter')) }}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">Blotter</span>
+      <span class="panel-aside">
+        {% set base = url_for('orders.blotter') %}
+        <a href="{{ base }}" class="tag {{ 'tag-executed' if not side and not status else 'tag-outline' }}">all</a>
+        <a href="{{ base }}?side=BUY" class="tag {{ 'tag-buy' if side == 'BUY' else 'tag-outline' }}">buy</a>
+        <a href="{{ base }}?side=SELL" class="tag {{ 'tag-sell' if side == 'SELL' else 'tag-outline' }}">sell</a>
+        <a href="{{ base }}?status=PENDING" class="tag {{ 'tag-pending' if status == 'PENDING' else 'tag-outline' }}">pending</a>
+        <a href="{{ base }}?status=EXECUTED" class="tag {{ 'tag-executed' if status == 'EXECUTED' else 'tag-outline' }}">executed</a>
+        <a href="{{ base }}?status=CANCELLED" class="tag {{ 'tag-cancelled' if status == 'CANCELLED' else 'tag-outline' }}">cancelled</a>
+      </span>
+    </div>
+    <div class="panel-body tight table-scroll">
+      {% if rows %}
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>Order</th><th>Client</th><th>Side</th><th>Qty</th>
+            <th>Price</th><th>Value</th><th>Filled</th><th>Status</th><th>Placed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in rows %}
+          <tr>
+            <td>
+              <div class="cell-main">{{ o.symbol }}</div>
+              <div class="cell-sub">#{{ o.order_id }} · {{ o.company_name }}</div>
+            </td>
+            <td>{{ o.client_name }} <span class="cell-sub">· {{ o.account_id }}</span></td>
+            <td>{{ side_tag(o.side) }}</td>
+            <td class="num">{{ o.qty }}</td>
+            <td class="num">{{ o.price|inr }}</td>
+            <td class="num">₹{{ o.order_value|inr0 }}</td>
+            <td class="num">{{ o.filled_qty }}/{{ o.qty }}</td>
+            <td>{{ status_tag(o.status) }}</td>
+            <td class="num cell-sub">{{ o.placed_at|dt_short }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty">Nothing matches this filter.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

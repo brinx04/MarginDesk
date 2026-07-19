@@ -1,0 +1,225 @@
+-- ---------------------------------------------------------------------------
+-- Margin Trading Brokerage Management System
+-- 01_schema.sql  --  tables, keys, constraints, indexes
+--
+-- Target: MySQL 8.0+ (InnoDB, CHECK constraints enforced)
+-- Run order: 01 -> 02 -> 03 -> 04 -> 05, or use scripts/init_db.py
+-- ---------------------------------------------------------------------------
+
+CREATE DATABASE IF NOT EXISTS margin_trading_db
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+
+USE margin_trading_db;
+
+-- Drop in reverse dependency order so the script is rerunnable.
+DROP TABLE IF EXISTS audit_log;
+DROP TABLE IF EXISTS cash_transaction;
+DROP TABLE IF EXISTS price_history;
+DROP TABLE IF EXISTS margin_call;
+DROP TABLE IF EXISTS position;
+DROP TABLE IF EXISTS trade;
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS stock;
+DROP TABLE IF EXISTS ledger_account;
+DROP TABLE IF EXISTS demat_account;
+DROP TABLE IF EXISTS trading_account;
+DROP TABLE IF EXISTS user;
+
+-- ---------------------------------------------------------------------------
+-- Clients
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE user (
+    user_id     INT          NOT NULL AUTO_INCREMENT,
+    name        VARCHAR(100) NOT NULL,
+    email       VARCHAR(100) NOT NULL,
+    phone       VARCHAR(15)  NOT NULL,
+    pan_no      CHAR(10)     NOT NULL,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (user_id),
+    UNIQUE KEY uq_user_email (email),
+    UNIQUE KEY uq_user_phone (phone),
+    UNIQUE KEY uq_user_pan   (pan_no)
+) ENGINE=InnoDB;
+
+-- One trading account per client (1:1 in this system, enforced UNIQUE).
+CREATE TABLE trading_account (
+    account_id  INT      NOT NULL AUTO_INCREMENT,
+    user_id     INT      NOT NULL,
+    status      ENUM('ACTIVE','SUSPENDED','CLOSED') NOT NULL DEFAULT 'ACTIVE',
+    risk_level  ENUM('LOW','MEDIUM','HIGH')         NOT NULL DEFAULT 'MEDIUM',
+    opened_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (account_id),
+    UNIQUE KEY uq_tacct_user (user_id),
+    CONSTRAINT fk_tacct_user FOREIGN KEY (user_id) REFERENCES user (user_id)
+) ENGINE=InnoDB AUTO_INCREMENT=101;
+
+-- Demat account holds the securities; DP/BO ids mimic NSDL/CDSL identifiers.
+CREATE TABLE demat_account (
+    demat_id  INT         NOT NULL AUTO_INCREMENT,
+    user_id   INT         NOT NULL,
+    dp_id     VARCHAR(20) NOT NULL,
+    bo_id     VARCHAR(20) NOT NULL,
+
+    PRIMARY KEY (demat_id),
+    UNIQUE KEY uq_demat_user (user_id),
+    UNIQUE KEY uq_demat_bo   (dp_id, bo_id),
+    CONSTRAINT fk_demat_user FOREIGN KEY (user_id) REFERENCES user (user_id)
+) ENGINE=InnoDB AUTO_INCREMENT=201;
+
+-- Funds ledger: cash_bal is the deposited capital, margin_used is blocked
+-- against open positions, avail_margin = cash_bal - margin_used.
+-- The CHECKs are what several transaction-lab demos deliberately run into.
+CREATE TABLE ledger_account (
+    ledger_id    INT           NOT NULL AUTO_INCREMENT,
+    account_id   INT           NOT NULL,
+    cash_bal     DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+    margin_used  DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+    avail_margin DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+
+    PRIMARY KEY (ledger_id),
+    UNIQUE KEY uq_ledger_account (account_id),
+    CONSTRAINT fk_ledger_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
+    CONSTRAINT chk_ledger_cash  CHECK (cash_bal     >= 0),
+    CONSTRAINT chk_ledger_used  CHECK (margin_used  >= 0),
+    CONSTRAINT chk_ledger_avail CHECK (avail_margin >= 0)
+) ENGINE=InnoDB AUTO_INCREMENT=301;
+
+-- ---------------------------------------------------------------------------
+-- Market
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE stock (
+    stock_id      INT           NOT NULL AUTO_INCREMENT,
+    symbol        VARCHAR(12)   NOT NULL,
+    company_name  VARCHAR(100)  NOT NULL,
+    sector        VARCHAR(50)   NULL,
+    current_price DECIMAL(10,2) NOT NULL,
+    prev_close    DECIMAL(10,2) NULL,
+
+    PRIMARY KEY (stock_id),
+    UNIQUE KEY uq_stock_symbol (symbol),
+    CONSTRAINT chk_stock_price CHECK (current_price > 0)
+) ENGINE=InnoDB;
+
+-- Every price change is journaled here by trg_stock_price_history,
+-- so intraday movement can be charted / audited.
+CREATE TABLE price_history (
+    price_id    BIGINT        NOT NULL AUTO_INCREMENT,
+    stock_id    INT           NOT NULL,
+    price       DECIMAL(10,2) NOT NULL,
+    captured_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (price_id),
+    KEY idx_pricehist_stock (stock_id, captured_at),
+    CONSTRAINT fk_pricehist_stock FOREIGN KEY (stock_id) REFERENCES stock (stock_id)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------------
+-- Trading
+-- ---------------------------------------------------------------------------
+
+-- Named `orders` (plural) on purpose: ORDER is a reserved word in SQL and a
+-- table called `order` needs backticks in every single query.
+CREATE TABLE orders (
+    order_id   INT           NOT NULL AUTO_INCREMENT,
+    account_id INT           NOT NULL,
+    stock_id   INT           NOT NULL,
+    side       ENUM('BUY','SELL') NOT NULL,
+    qty        INT           NOT NULL,
+    price      DECIMAL(10,2) NOT NULL,
+    status     ENUM('PENDING','EXECUTED','CANCELLED','REJECTED') NOT NULL DEFAULT 'PENDING',
+    placed_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (order_id),
+    KEY idx_orders_account (account_id),
+    KEY idx_orders_stock   (stock_id),
+    KEY idx_orders_status  (status),
+    CONSTRAINT fk_orders_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
+    CONSTRAINT fk_orders_stock   FOREIGN KEY (stock_id)   REFERENCES stock (stock_id),
+    CONSTRAINT chk_orders_qty   CHECK (qty > 0),
+    CONSTRAINT chk_orders_price CHECK (price > 0)
+) ENGINE=InnoDB AUTO_INCREMENT=5001;
+
+-- A trade is an execution (fill) of an order. Inserting a trade is what
+-- moves the position and the ledger -- see trg_trade_settle.
+CREATE TABLE trade (
+    trade_id    INT           NOT NULL AUTO_INCREMENT,
+    order_id    INT           NOT NULL,
+    qty         INT           NOT NULL,
+    price       DECIMAL(10,2) NOT NULL,
+    executed_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (trade_id),
+    KEY idx_trade_order (order_id),
+    CONSTRAINT fk_trade_order FOREIGN KEY (order_id) REFERENCES orders (order_id),
+    CONSTRAINT chk_trade_qty   CHECK (qty > 0),
+    CONSTRAINT chk_trade_price CHECK (price > 0)
+) ENGINE=InnoDB AUTO_INCREMENT=9001;
+
+-- One row per (account, stock). Maintained exclusively by trg_trade_settle;
+-- the application never writes this table directly.
+CREATE TABLE position (
+    position_id    INT           NOT NULL AUTO_INCREMENT,
+    account_id     INT           NOT NULL,
+    stock_id       INT           NOT NULL,
+    net_qty        INT           NOT NULL,
+    avg_price      DECIMAL(10,2) NOT NULL,
+    unrealized_pnl DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+
+    PRIMARY KEY (position_id),
+    UNIQUE KEY uq_position_acct_stock (account_id, stock_id),
+    KEY idx_position_stock (stock_id),
+    CONSTRAINT fk_position_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
+    CONSTRAINT fk_position_stock   FOREIGN KEY (stock_id)   REFERENCES stock (stock_id)
+) ENGINE=InnoDB AUTO_INCREMENT=601;
+
+-- ---------------------------------------------------------------------------
+-- Risk & funds movement
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE margin_call (
+    call_id    INT           NOT NULL AUTO_INCREMENT,
+    account_id INT           NOT NULL,
+    amount     DECIMAL(15,2) NOT NULL,
+    deadline   DATE          NOT NULL,
+    status     ENUM('OPEN','RESOLVED','LIQUIDATED') NOT NULL DEFAULT 'OPEN',
+    created_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (call_id),
+    KEY idx_mcall_account (account_id),
+    KEY idx_mcall_status  (status),
+    CONSTRAINT fk_mcall_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
+    CONSTRAINT chk_mcall_amount CHECK (amount > 0)
+) ENGINE=InnoDB AUTO_INCREMENT=701;
+
+CREATE TABLE cash_transaction (
+    txn_id     INT           NOT NULL AUTO_INCREMENT,
+    account_id INT           NOT NULL,
+    txn_type   ENUM('DEPOSIT','WITHDRAWAL') NOT NULL,
+    amount     DECIMAL(15,2) NOT NULL,
+    note       VARCHAR(200)  NULL,
+    created_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (txn_id),
+    KEY idx_cashtxn_account (account_id),
+    CONSTRAINT fk_cashtxn_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
+    CONSTRAINT chk_cashtxn_amount CHECK (amount > 0)
+) ENGINE=InnoDB;
+
+-- Append-only journal written by the stored procedures and the app.
+CREATE TABLE audit_log (
+    log_id     INT          NOT NULL AUTO_INCREMENT,
+    category   VARCHAR(20)  NOT NULL,   -- ORDER / CASH / RISK / MARKET / CLIENT / LAB
+    ref_id     VARCHAR(40)  NULL,       -- id of the row the event refers to
+    status     VARCHAR(20)  NOT NULL,   -- EXECUTED / SUCCESS / FAILED / ROLLED_BACK ...
+    message    VARCHAR(500) NOT NULL,
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (log_id),
+    KEY idx_audit_category (category),
+    KEY idx_audit_time     (created_at)
+) ENGINE=InnoDB;

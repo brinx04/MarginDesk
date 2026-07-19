@@ -1,0 +1,52 @@
+import mysql.connector
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+
+from app.services import clients
+
+bp = Blueprint("clients", __name__)
+
+
+@bp.route("/clients")
+def index():
+    return render_template("clients.html",
+                           accounts=clients.overview(),
+                           journal=clients.cash_journal())
+
+
+@bp.route("/clients/open", methods=["POST"])
+def open_client():
+    try:
+        user_id, account_id = clients.open_client(
+            name=request.form["name"].strip(),
+            email=request.form["email"].strip().lower(),
+            phone=request.form["phone"].strip(),
+            pan=request.form["pan"].strip().upper(),
+            risk=request.form.get("risk", "MEDIUM"),
+            deposit=float(request.form.get("deposit") or 0),
+        )
+        flash(f"Client onboarded — account {account_id} opened with demat and ledger.",
+              "success")
+    except mysql.connector.Error as exc:
+        flash(exc.msg, "error")
+    except (KeyError, ValueError) as exc:
+        flash(f"Invalid client details: {exc}", "error")
+    return redirect(url_for("clients.index"))
+
+
+@bp.route("/clients/funds", methods=["POST"])
+def funds():
+    try:
+        account_id = int(request.form["account_id"])
+        amount = float(request.form["amount"])
+        direction = request.form["direction"]
+        if direction == "DEPOSIT":
+            clients.deposit(account_id, amount)
+            flash(f"Deposited {amount:,.2f} into account {account_id}.", "success")
+        else:
+            clients.withdraw(account_id, amount)
+            flash(f"Withdrew {amount:,.2f} from account {account_id}.", "success")
+    except mysql.connector.Error as exc:
+        flash(exc.msg, "error")
+    except (KeyError, ValueError) as exc:
+        flash(f"Invalid funds request: {exc}", "error")
+    return redirect(url_for("clients.index"))

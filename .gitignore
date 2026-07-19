@@ -1,0 +1,17 @@
+# local credentials — never commit
+.env
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# editor / os noise
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# pre-restructure files kept locally for reference, not part of the repo
+_archive/

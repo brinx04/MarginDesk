@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_tag %}
+{% block title %}Risk desk · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Risk desk</h1>
+  <div class="sub">Maintenance margin rule: free margin must cover 25% of the market value of open positions.</div>
+  <div class="rule"></div>
+</div>
+
+<div class="stack">
+
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">Open margin calls</span>
+      <span class="panel-aside" style="display:flex; gap:8px; align-items:center">
+        <span>sp_scan_margin_calls</span>
+        <form method="post" action="{{ url_for('risk.scan') }}">
+          <button class="btn btn-sm" type="submit">Run maintenance sweep</button>
+        </form>
+      </span>
+    </div>
+    <div class="panel-body tight table-scroll">
+      {% if open_calls %}
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>Call</th><th>Client</th><th>Risk</th><th>Shortfall</th>
+            <th>Free margin</th><th>Deadline</th><th>Days left</th><th style="width:180px">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in open_calls %}
+          <tr>
+            <td class="num">#{{ c.call_id }}</td>
+            <td>
+              <div class="cell-main">{{ c.client_name }}</div>
+              <div class="cell-sub">account {{ c.account_id }}</div>
+            </td>
+            <td><span class="tag tag-{{ c.risk_level|lower }}">{{ c.risk_level }}</span></td>
+            <td class="num loss">₹{{ c.amount|inr }}</td>
+            <td class="num">₹{{ c.avail_margin|inr }}</td>
+            <td class="num">{{ c.deadline|dt_short }}</td>
+            <td class="num {{ 'loss' if c.days_left <= 1 }}">{{ c.days_left }}</td>
+            <td>
+              <div style="display:flex; gap:6px; justify-content:flex-end">
+                <form method="post" action="{{ url_for('risk.close_call', call_id=c.call_id, action='resolve') }}">
+                  <button class="btn btn-quiet btn-sm" type="submit"
+                          title="Closes only if the account is back above maintenance">Resolve</button>
+                </form>
+                <form method="post" action="{{ url_for('risk.close_call', call_id=c.call_id, action='liquidate') }}"
+                      data-confirm="Liquidate call #{{ c.call_id }}? The trading account will be suspended.">
+                  <button class="btn btn-sell btn-sm" type="submit">Liquidate</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty">No open calls. Run the sweep after a few market ticks to re-check.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="cols cols-2">
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Leverage by account</span>
+        <span class="panel-aside">blocked ÷ capital</span>
+      </div>
+      <div class="panel-body tight table-scroll">
+        <table class="grid">
+          <thead>
+            <tr><th>Client</th><th>Status</th><th>Blocked</th><th>Maint. req.</th><th>Free</th><th style="width:30%">Utilisation</th></tr>
+          </thead>
+          <tbody>
+            {% for l in leverage %}
+            <tr>
+              <td>
+                <div class="cell-main">{{ l.client_name }}</div>
+                <div class="cell-sub">account {{ l.account_id }}</div>
+              </td>
+              <td>{{ status_tag(l.status) }}</td>
+              <td class="num">₹{{ l.margin_used|inr0 }}</td>
+              <td class="num">₹{{ l.maintenance_req|inr0 }}</td>
+              <td class="num {{ 'loss' if l.avail_margin < l.maintenance_req }}">₹{{ l.avail_margin|inr0 }}</td>
+              <td>
+                <div class="meter">
+                  <span class="{{ 'hot' if l.utilisation_pct > 75 else ('ok' if l.utilisation_pct < 40 else '') }}"
+                        style="width:{{ [l.utilisation_pct or 0, 100]|min }}%"></span>
+                </div>
+                <div class="cell-sub num">{{ l.utilisation_pct or 0 }}%</div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Sector concentration</span>
+          <span class="panel-aside">v_sector_exposure</span>
+        </div>
+        <div class="panel-body tight">
+          <table class="grid">
+            <thead><tr><th>Sector</th><th>Value</th><th>% of book</th></tr></thead>
+            <tbody>
+              {% for e in exposure %}
+              <tr>
+                <td class="cell-main">{{ e.sector }}</td>
+                <td class="num">₹{{ e.market_value|inr0 }}</td>
+                <td class="num">{{ e.pct_of_book }}%</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Closed calls</span></div>
+        <div class="panel-body tight table-scroll">
+          {% if history %}
+          <table class="grid">
+            <thead><tr><th>Call</th><th>Client</th><th>Amount</th><th>Outcome</th><th>Raised</th></tr></thead>
+            <tbody>
+              {% for h in history %}
+              <tr>
+                <td class="num">#{{ h.call_id }}</td>
+                <td>{{ h.client_name }} <span class="cell-sub">· {{ h.account_id }}</span></td>
+                <td class="num">₹{{ h.amount|inr0 }}</td>
+                <td>{{ status_tag(h.status) }}</td>
+                <td class="num cell-sub">{{ h.created_at|dt_short }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <div class="empty">No closed calls yet.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

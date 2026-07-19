@@ -1,0 +1,43 @@
+import mysql.connector
+from flask import Blueprint, flash, redirect, render_template, url_for
+
+from app.services import risk
+
+bp = Blueprint("risk", __name__)
+
+
+@bp.route("/risk")
+def desk():
+    return render_template("risk.html",
+                           open_calls=risk.open_calls(),
+                           history=risk.call_history(),
+                           leverage=risk.leverage_table(),
+                           exposure=risk.sector_exposure())
+
+
+@bp.route("/risk/scan", methods=["POST"])
+def scan():
+    try:
+        raised = risk.scan()
+        if raised:
+            flash(f"Maintenance sweep complete — {raised} new margin call(s) raised.",
+                  "success")
+        else:
+            flash("Maintenance sweep complete — no account is below requirement.",
+                  "success")
+    except mysql.connector.Error as exc:
+        flash(exc.msg, "error")
+    return redirect(url_for("risk.desk"))
+
+
+@bp.route("/risk/calls/<int:call_id>/<action>", methods=["POST"])
+def close_call(call_id, action):
+    if action.upper() not in ("RESOLVE", "LIQUIDATE"):
+        flash("Unknown action.", "error")
+        return redirect(url_for("risk.desk"))
+    try:
+        risk.close_call(call_id, action.upper())
+        flash(f"Margin call #{call_id}: {action.lower()} applied.", "success")
+    except mysql.connector.Error as exc:
+        flash(exc.msg, "error")
+    return redirect(url_for("risk.desk"))

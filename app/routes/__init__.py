@@ -1,0 +1,17 @@
+from app.routes.dashboard import bp as dashboard_bp
+from app.routes.orders import bp as orders_bp
+from app.routes.portfolio import bp as portfolio_bp
+from app.routes.clients import bp as clients_bp
+from app.routes.risk import bp as risk_bp
+from app.routes.analytics import bp as analytics_bp
+from app.routes.lab import bp as lab_bp
+
+blueprints = [
+    dashboard_bp,
+    orders_bp,
+    portfolio_bp,
+    clients_bp,
+    risk_bp,
+    analytics_bp,
+    lab_bp,
+]

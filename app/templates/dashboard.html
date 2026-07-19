@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% from "_macros.html" import side_tag, status_tag, pnl, pnl_pct, order_ticket, watchlist_panel %}
+{% block title %}Dashboard · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Morning sheet</h1>
+  <div class="sub">Firm-wide funds, client book and today's flow.</div>
+  <div class="rule"></div>
+</div>
+
+<div class="stack">
+
+  <div class="stat-row">
+    <div class="stat">
+      <div class="k">Client funds</div>
+      <div class="v">₹{{ firm.total_cash|inr0 }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Margin blocked</div>
+      <div class="v">₹{{ firm.total_used|inr0 }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Free margin</div>
+      <div class="v">₹{{ firm.total_avail|inr0 }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Book value</div>
+      <div class="v">₹{{ book.market_value|inr0 }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Unrealised P&amp;L</div>
+      <div class="v {{ 'gain' if book.unrealized_pnl >= 0 else 'loss' }}">{{ book.unrealized_pnl|signed(0) }}</div>
+    </div>
+    <div class="stat">
+      <div class="k">Open margin calls</div>
+      <div class="v {{ 'loss' if open_calls else '' }}">{{ open_calls }}
+        {% if open_calls %}<small><a href="{{ url_for('risk.desk') }}">→ risk desk</a></small>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="cols cols-sidebar">
+
+    <div class="stack">
+      {{ order_ticket(ticket_accounts, watchlist, url_for('dashboard.index')) }}
+      {{ watchlist_panel(watchlist) }}
+    </div>
+
+    <div class="stack">
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Largest positions</span>
+          <span class="panel-aside"><a href="{{ url_for('portfolio.positions') }}">full portfolio →</a></span>
+        </div>
+        <div class="panel-body tight table-scroll">
+          {% if holdings %}
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>Stock</th><th>Client</th><th>Qty</th><th>Avg cost</th>
+                <th>LTP</th><th>Value</th><th>P&amp;L</th><th>%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for h in holdings %}
+              <tr>
+                <td>
+                  <div class="cell-main">{{ h.symbol }}</div>
+                  <div class="cell-sub">{{ h.sector }}</div>
+                </td>
+                <td>{{ h.client_name }} <span class="cell-sub">· {{ h.account_id }}</span></td>
+                <td class="num">{{ h.net_qty }}</td>
+                <td class="num">{{ h.avg_price|inr }}</td>
+                <td class="num">{{ h.current_price|inr }}</td>
+                <td class="num">{{ h.market_value|inr0 }}</td>
+                <td>{{ pnl(h.unrealized_pnl) }}</td>
+                <td>{{ pnl_pct(h.pnl_pct) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <div class="empty">No open positions on the book.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Recent orders</span>
+          <span class="panel-aside"><a href="{{ url_for('orders.blotter') }}">full blotter →</a></span>
+        </div>
+        <div class="panel-body tight table-scroll">
+          {% if recent_orders %}
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>Order</th><th>Client</th><th>Side</th><th>Qty</th>
+                <th>Price</th><th>Value</th><th>Status</th><th>Placed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for o in recent_orders %}
+              <tr>
+                <td>
+                  <div class="cell-main">{{ o.symbol }}</div>
+                  <div class="cell-sub">#{{ o.order_id }}</div>
+                </td>
+                <td>{{ o.client_name }}</td>
+                <td>{{ side_tag(o.side) }}</td>
+                <td class="num">{{ o.qty }}</td>
+                <td class="num">{{ o.price|inr }}</td>
+                <td class="num">{{ o.order_value|inr0 }}</td>
+                <td>{{ status_tag(o.status) }}</td>
+                <td class="num cell-sub">{{ o.placed_at|dt_short }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <div class="empty">No orders yet — place one from the ticket.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Sector exposure</span>
+          <span class="panel-aside">v_sector_exposure</span>
+        </div>
+        <div class="panel-body tight">
+          <table class="grid">
+            <thead>
+              <tr><th>Sector</th><th>Stocks</th><th>Market value</th><th style="width:38%">Share of book</th></tr>
+            </thead>
+            <tbody>
+              {% for e in exposure %}
+              <tr>
+                <td class="cell-main">{{ e.sector }}</td>
+                <td class="num">{{ e.stocks_held }}</td>
+                <td class="num">₹{{ e.market_value|inr0 }}</td>
+                <td>
+                  <div class="meter"><span class="{{ 'hot' if e.pct_of_book > 40 else 'ok' }}" style="width:{{ e.pct_of_book }}%"></span></div>
+                  <div class="cell-sub num">{{ e.pct_of_book }}%</div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,118 @@
+-- ---------------------------------------------------------------------------
+-- Margin Trading Brokerage Management System
+-- 04_views.sql  --  reporting layer consumed by the web app and analytics
+-- ---------------------------------------------------------------------------
+
+USE margin_trading_db;
+
+DROP VIEW IF EXISTS v_account_overview;
+DROP VIEW IF EXISTS v_portfolio;
+DROP VIEW IF EXISTS v_order_blotter;
+DROP VIEW IF EXISTS v_sector_exposure;
+DROP VIEW IF EXISTS v_open_margin_calls;
+
+-- One row per trading account with its owner, ledger and book summary.
+CREATE VIEW v_account_overview AS
+SELECT ta.account_id,
+       u.user_id,
+       u.name                                        AS client_name,
+       ta.status,
+       ta.risk_level,
+       l.cash_bal,
+       l.margin_used,
+       l.avail_margin,
+       COALESCE(b.market_value, 0)                   AS market_value,
+       COALESCE(b.unrealized_pnl, 0)                 AS unrealized_pnl,
+       COALESCE(b.open_positions, 0)                 AS open_positions
+FROM trading_account ta
+JOIN user u            ON u.user_id = ta.user_id
+JOIN ledger_account l  ON l.account_id = ta.account_id
+LEFT JOIN (
+    SELECT p.account_id,
+           SUM(p.net_qty * s.current_price)                     AS market_value,
+           SUM((s.current_price - p.avg_price) * p.net_qty)     AS unrealized_pnl,
+           COUNT(*)                                             AS open_positions
+    FROM position p
+    JOIN stock s ON s.stock_id = p.stock_id
+    WHERE p.net_qty > 0
+    GROUP BY p.account_id
+) b ON b.account_id = ta.account_id;
+
+-- Live positions with mark-to-market P&L.
+CREATE VIEW v_portfolio AS
+SELECT p.position_id,
+       p.account_id,
+       u.name                                              AS client_name,
+       s.stock_id,
+       s.symbol,
+       s.company_name,
+       s.sector,
+       p.net_qty,
+       p.avg_price,
+       s.current_price,
+       ROUND(p.net_qty * p.avg_price, 2)                   AS invested_value,
+       ROUND(p.net_qty * s.current_price, 2)               AS market_value,
+       ROUND((s.current_price - p.avg_price) * p.net_qty, 2) AS unrealized_pnl,
+       ROUND((s.current_price - p.avg_price) / p.avg_price * 100, 2) AS pnl_pct
+FROM position p
+JOIN stock s           ON s.stock_id = p.stock_id
+JOIN trading_account ta ON ta.account_id = p.account_id
+JOIN user u            ON u.user_id = ta.user_id
+WHERE p.net_qty > 0;
+
+-- The order blotter: every order with its fill summary.
+CREATE VIEW v_order_blotter AS
+SELECT o.order_id,
+       o.account_id,
+       u.name                                   AS client_name,
+       s.symbol,
+       s.company_name,
+       o.side,
+       o.qty,
+       o.price,
+       ROUND(o.qty * o.price, 2)                AS order_value,
+       o.status,
+       o.placed_at,
+       COALESCE(f.filled_qty, 0)                AS filled_qty,
+       f.last_fill_at
+FROM orders o
+JOIN stock s            ON s.stock_id = o.stock_id
+JOIN trading_account ta ON ta.account_id = o.account_id
+JOIN user u             ON u.user_id = ta.user_id
+LEFT JOIN (
+    SELECT order_id,
+           SUM(qty)          AS filled_qty,
+           MAX(executed_at)  AS last_fill_at
+    FROM trade
+    GROUP BY order_id
+) f ON f.order_id = o.order_id;
+
+-- Where the firm's client money is concentrated, by sector.
+CREATE VIEW v_sector_exposure AS
+SELECT s.sector,
+       COUNT(DISTINCT s.stock_id)                    AS stocks_held,
+       SUM(p.net_qty)                                AS total_qty,
+       ROUND(SUM(p.net_qty * s.current_price), 2)    AS market_value,
+       ROUND(100 * SUM(p.net_qty * s.current_price)
+                 / SUM(SUM(p.net_qty * s.current_price)) OVER (), 1) AS pct_of_book
+FROM position p
+JOIN stock s ON s.stock_id = p.stock_id
+WHERE p.net_qty > 0
+GROUP BY s.sector;
+
+-- Risk desk worklist: open calls with context to act on them.
+CREATE VIEW v_open_margin_calls AS
+SELECT mc.call_id,
+       mc.account_id,
+       u.name                                  AS client_name,
+       ta.risk_level,
+       mc.amount,
+       mc.deadline,
+       DATEDIFF(mc.deadline, CURDATE())        AS days_left,
+       l.avail_margin,
+       mc.created_at
+FROM margin_call mc
+JOIN trading_account ta ON ta.account_id = mc.account_id
+JOIN user u             ON u.user_id = ta.user_id
+JOIN ledger_account l   ON l.account_id = mc.account_id
+WHERE mc.status = 'OPEN';
