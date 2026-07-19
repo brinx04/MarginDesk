@@ -26,11 +26,10 @@ def place():
         stock_id = int(request.form["stock_id"])
         side = request.form["side"]
         qty = int(request.form["qty"])
-        price = float(request.form["price"])
         if side not in ("BUY", "SELL"):
             raise ValueError("side must be BUY or SELL")
 
-        order_id = orders.place(account_id, stock_id, side, qty, price)
+        order_id, price = orders.place(account_id, stock_id, side, qty)
         flash(f"Order #{order_id} executed — {side} {qty} @ {price:.2f}.", "success")
     except mysql.connector.Error as exc:
         flash(exc.msg, "error")

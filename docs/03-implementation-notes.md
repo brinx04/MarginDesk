@@ -65,6 +65,7 @@ calls procedures. `sp_place_order` is the pattern:
 
 ```
 lock ledger row (SELECT ... FOR UPDATE)     -- serialises per-account writes
+read stock.current_price (FOR SHARE)         -- execution price; client never picks it
 insert order                                 -- validation trigger can SIGNAL
 insert trade                                 -- settlement trigger fires
 mark order EXECUTED, write audit row

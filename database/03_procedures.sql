@@ -28,18 +28,21 @@ DELIMITER $$
 
 -- ---------------------------------------------------------------------------
 -- Place and execute an order as one atomic unit:
---   lock ledger row -> insert order (validation trigger fires)
+--   lock ledger row -> resolve execution price from stock.current_price
+--   -> insert order (validation trigger fires)
 --   -> insert trade (settlement trigger fires) -> mark executed -> audit.
 -- The FOR UPDATE lock serialises concurrent orders on the same account,
 -- which is exactly the lost-update fix demonstrated in the transaction lab.
+-- The caller never supplies a price: execution happens at the market price
+-- the simulated feed says, and that price is returned via p_price.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_place_order (
     IN  p_account_id INT,
     IN  p_stock_id   INT,
     IN  p_side       VARCHAR(4),
     IN  p_qty        INT,
-    IN  p_price      DECIMAL(10,2),
-    OUT p_order_id   INT
+    OUT p_order_id   INT,
+    OUT p_price      DECIMAL(10,2)
 )
 BEGIN
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -55,6 +58,18 @@ BEGIN
     FROM ledger_account
     WHERE account_id = p_account_id
     FOR UPDATE;
+
+    -- Execution price is the live market price, read inside the transaction
+    -- (FOR SHARE so a concurrent sp_tick_prices cannot move it mid-order).
+    SELECT current_price INTO p_price
+    FROM stock
+    WHERE stock_id = p_stock_id
+    FOR SHARE;
+
+    IF p_price IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Order rejected: unknown stock';
+    END IF;
 
     INSERT INTO orders (account_id, stock_id, side, qty, price, status)
     VALUES (p_account_id, p_stock_id, p_side, p_qty, p_price, 'PENDING');

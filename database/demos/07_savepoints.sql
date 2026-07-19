@@ -47,6 +47,6 @@ FROM orders WHERE order_id IN (8901, 8902, 8903);
 
 SELECT COUNT(*) AS leg3_count_expected_0 FROM orders WHERE order_id = 8903;
 
--- Optional: undo the demo trades
--- CALL sp_place_order(106, 1, 'SELL', 3, 2850.00, @o1);
--- CALL sp_place_order(106, 2, 'SELL', 2, 4120.00, @o2);
+-- Optional: undo the demo trades (execute at the current market price)
+-- CALL sp_place_order(106, 1, 'SELL', 3, @o1, @p1);
+-- CALL sp_place_order(106, 2, 'SELL', 2, @o2, @p2);

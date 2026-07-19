@@ -10,7 +10,7 @@
     var accountSel = ticket.querySelector("[name=account_id]");
     var stockSel = ticket.querySelector("[name=stock_id]");
     var qtyInput = ticket.querySelector("[name=qty]");
-    var priceInput = ticket.querySelector("[name=price]");
+    var priceInput = document.getElementById("ticket-price");
     var valueOut = document.getElementById("ticket-value");
     var marginOut = document.getElementById("ticket-margin");
     var submitBtn = document.getElementById("ticket-submit");
@@ -60,7 +60,7 @@
             refresh();
           }
         })
-        .catch(function () { /* server not reachable; leave price editable */ });
+        .catch(function () { /* price unknown; submit stays disabled */ });
     }
 
     buyBtn.addEventListener("click", function () { setSide("BUY"); });
@@ -68,7 +68,6 @@
     stockSel.addEventListener("change", fetchPrice);
     accountSel.addEventListener("change", refresh);
     qtyInput.addEventListener("input", refresh);
-    priceInput.addEventListener("input", refresh);
 
     setSide(sideInput.value || "BUY");
     fetchPrice();

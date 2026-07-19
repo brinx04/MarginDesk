@@ -40,5 +40,5 @@ SELECT 'AFTER COMMIT' AS moment,
        avail_margin
 FROM ledger_account WHERE account_id = 106;
 
--- Optional: undo the demo (sell the 5 shares back at cost)
--- CALL sp_place_order(106, 1, 'SELL', 5, 2850.00, @oid);
+-- Optional: undo the demo (sell the 5 shares back at the market price)
+-- CALL sp_place_order(106, 1, 'SELL', 5, @oid, @px);

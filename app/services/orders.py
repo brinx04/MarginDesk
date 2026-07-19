@@ -25,15 +25,18 @@ def recent(limit=8):
         (limit,))
 
 
-def place(account_id, stock_id, side, qty, price):
-    """Execute an order through sp_place_order. Returns the new order id.
+def place(account_id, stock_id, side, qty):
+    """Execute an order through sp_place_order at the live market price.
 
+    The client never chooses the price: sp_place_order reads
+    stock.current_price inside its transaction and returns what it filled at.
     All validation (active account, margin, holdings) lives in the database:
     trg_order_validate raises a SIGNAL that surfaces here as an error.
+    Returns (order_id, executed_price).
     """
     result = db.call_proc("sp_place_order",
-                          (account_id, stock_id, side, qty, price, 0))
-    return result[5]  # OUT p_order_id
+                          (account_id, stock_id, side, qty, 0, 0))
+    return result[4], result[5]  # OUT p_order_id, OUT p_price
 
 
 def stock_price(stock_id):
