@@ -307,3 +307,23 @@ def test_tick_moves_prices_within_the_band(db):
     assert after != before
     for stock, price in after.items():
         assert abs(price - before[stock]) <= float(before[stock]) * 0.015 + 0.01
+
+
+def test_liquidating_after_the_client_sold_everything_records_the_debt(db):
+    """A call is open, the client sells out at a loss, then the desk liquidates."""
+    account, stock, call = breached_account(db, price=40)
+    db.place(account, stock, "SELL", 2000)
+    assert db.ledger(account)["cash_bal"] == -20000
+
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.value("SELECT status FROM margin_call WHERE call_id = %s", (call,)) == "LIQUIDATED"
+    assert db.account(account)["status"] == "SUSPENDED"
+
+
+def test_a_debt_without_shares_is_not_called_again(db):
+    """There is nothing to sell; the account is suspended until the debt is paid."""
+    account, _, call = breached_account(db, price=40)
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.ledger(account)["cash_bal"] == -20000
+    db.call("sp_scan_margin_calls", 0)
+    assert db.value("SELECT COUNT(*) FROM margin_call WHERE account_id = %s", (account,)) == 1
