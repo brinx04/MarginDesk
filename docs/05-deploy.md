@@ -35,6 +35,9 @@ visitor waits about a minute while it wakes. It wakes with fresh sample data; wh
 awake, the data also resets every hour. Render may restart it at any time, and allows
 750 running hours a month.
 
+Render passes requests through Cloudflare and its own proxies. The container therefore takes the
+visitor's address for rate limits from `CF-Connecting-IP`, not from `X-Forwarded-For`.
+
 If MySQL or the app stops, the container stops and Render starts a new one. A reset takes
 `/health` down for a few seconds (6 in a local test with the free plan's 0.1 CPU and 512 MB);
 Render restarts a service only after 60 seconds.

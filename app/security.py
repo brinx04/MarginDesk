@@ -1,5 +1,7 @@
 """Sign-in rules, CSRF protection, rate limits and response headers."""
 
+from ipaddress import ip_address, ip_network
+
 from flask import abort, current_app, g, redirect, request, session, url_for
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -7,8 +9,24 @@ from flask_wtf.csrf import CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 csrf = CSRFProtect()
+
+
+def visitor_address():
+    """Whom a rate limit counts: the visitor, not a proxy that everyone shares."""
+    header = current_app.config["CLIENT_IP_HEADER"]
+    try:
+        address = ip_address(request.headers[header]) if header else None
+    except (KeyError, ValueError):
+        address = None
+    if address is None:
+        return get_remote_address()
+    if address.version == 6:
+        return str(ip_network((address, 64), strict=False))
+    return str(address)
+
+
 # Counts live in this process, which is enough for the single-process deployment.
-limiter = Limiter(get_remote_address, default_limits=["300 per minute"],
+limiter = Limiter(visitor_address, default_limits=["300 per minute"],
                   storage_uri="memory://")
 
 PUBLIC = {"auth.login", "auth.demo", "static", "health"}
