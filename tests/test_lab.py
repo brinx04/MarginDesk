@@ -1,7 +1,7 @@
 import re
 
 import pytest
-from conftest import ROOT, Error, in_parallel
+from conftest import ROOT, Error, in_parallel, signed_in
 
 EXPECTED = {"A1": "committed", "A2": "rolled_back", "A3": "rolled_back", "B1": "anomaly",
             "B2": "prevented", "B3": "anomaly", "C1": "committed"}
@@ -25,7 +25,7 @@ def test_visitors_can_run_the_same_demo_at_the_same_time(app):
 
 
 def test_lab_results_belong_to_the_visitor_who_ran_them(app):
-    first, second = app.test_client(), app.test_client()
+    first, second = signed_in(app), signed_in(app)
     first.post("/lab/run/A3")
     assert "ran at" in first.get("/lab").text
     assert "ran at" not in second.get("/lab").text

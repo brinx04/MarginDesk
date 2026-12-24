@@ -1,5 +1,5 @@
 import pytest
-from conftest import bug, in_parallel
+from conftest import ROOT, in_parallel, signed_in
 
 PAGES = ["/", "/orders", "/portfolio", "/clients", "/risk", "/reconciliation",
          "/analytics", "/lab"]
@@ -14,6 +14,13 @@ def test_every_analytics_query_runs(web):
     from app.services import analytics
     for query in analytics.QUERIES:
         assert web.get("/analytics", query_string={"q": query["key"]}).status_code == 200
+
+
+def test_the_cli_query_file_matches_the_page():
+    from app.services import analytics
+    text = (ROOT / "database" / "analytics.sql").read_text(encoding="utf-8")
+    for query in analytics.QUERIES:
+        assert " ".join(query["sql"].split()) + ";" in " ".join(text.split()), query["key"]
 
 
 def test_order_ticket_places_an_order(web, db):
@@ -61,6 +68,26 @@ def test_bad_amounts_never_reach_the_ledger(web, db, amount):
     assert db.ledger(account)["cash_bal"] == 100
 
 
+def test_onboarding_checks_its_input(web, db):
+    form = {"name": "New Client", "email": "new@example.com", "phone": "0000009999",
+            "pan": "zzzzz9999z", "deposit": "10.50"}
+    count = "SELECT COUNT(*) FROM trading_account"
+    before = db.value(count)
+    for bad in ({"phone": "123"}, {"pan": "nope"}, {"deposit": "-1"}, {"deposit": "nan"}):
+        web.post("/clients/open", data={**form, **bad})
+    assert db.value(count) == before
+    assert "onboarded" in web.post("/clients/open", data=form, follow_redirects=True).text
+    assert "already exists" in web.post("/clients/open", data=form, follow_redirects=True).text
+    assert db.value(count) == before + 1
+
+
+def test_database_errors_are_not_shown_to_users(web, db):
+    page = web.post("/clients/open", data={
+        "name": "X", "email": "x9@example.com", "phone": "0000008888", "pan": "ZZZZZ8888Z",
+        "risk": "NO SUCH RISK"}, follow_redirects=True).text
+    assert "Nothing was changed" in page and "risk_level" not in page
+
+
 def test_statement_page(web, db):
     account = db.client(1234)
     assert "1,234.00" in web.get(f"/clients/{account}").text
@@ -94,11 +121,10 @@ def test_risk_page_survives_an_account_with_no_cash(web, db):
 
 
 def test_twenty_visitors_at_once_all_get_a_page(app):
-    codes = in_parallel([lambda: app.test_client().get("/").status_code for _ in range(20)])
+    codes = in_parallel([lambda: signed_in(app).get("/").status_code for _ in range(20)])
     assert codes == [200] * 20
 
 
-@bug("C1", "next is used unchecked")
 @pytest.mark.parametrize("target", [
     "https://evil.example/", "//evil.example/", "/\\evil.example/", "javascript:alert(1)"])
 def test_redirects_stay_on_this_site(web, target):

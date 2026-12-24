@@ -4,13 +4,7 @@ from app import db
 
 
 def overview():
-    return db.query("""
-        SELECT ao.*, d.dp_id, d.bo_id, u.email, u.phone, u.pan_no
-        FROM v_account_overview ao
-        JOIN user u          ON u.user_id = ao.user_id
-        LEFT JOIN demat_account d ON d.user_id = ao.user_id
-        ORDER BY ao.account_id
-    """)
+    return db.query("SELECT * FROM v_client_register ORDER BY account_id")
 
 
 def accounts_for_ticket():
@@ -48,12 +42,4 @@ def withdraw(account_id, amount):
 
 
 def cash_journal(limit=25):
-    return db.query("""
-        SELECT ct.txn_id, ct.account_id, u.name AS client_name,
-               ct.txn_type, ct.amount, ct.balance_after, ct.note, ct.created_at
-        FROM cash_transaction ct
-        JOIN trading_account ta ON ta.account_id = ct.account_id
-        JOIN user u             ON u.user_id = ta.user_id
-        ORDER BY ct.txn_id DESC
-        LIMIT %s
-    """, (limit,))
+    return db.query("SELECT * FROM v_cash_journal ORDER BY txn_id DESC LIMIT %s", (limit,))

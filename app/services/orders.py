@@ -47,5 +47,5 @@ def cancel(order_id):
 
 def stock_price(stock_id):
     row = db.query_one(
-        "SELECT current_price FROM stock WHERE stock_id = %s", (stock_id,))
+        "SELECT current_price FROM v_market WHERE stock_id = %s", (stock_id,))
     return row["current_price"] if row else None

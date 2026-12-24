@@ -96,6 +96,10 @@
     });
   });
 
+  document.querySelectorAll(".flash .close").forEach(function (button) {
+    button.addEventListener("click", function () { button.closest(".flash").remove(); });
+  });
+
   // --------------------------------------------------- flash auto-dismissal
   window.setTimeout(function () {
     document.querySelectorAll(".flash").forEach(function (el) {
