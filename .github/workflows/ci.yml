@@ -56,5 +56,14 @@ jobs:
           -e COOKIE_SECURE=0 -p 8000:8000 margindesk-demo
       - run: timeout 180 bash -c 'until curl -fsS localhost:8000/health; do sleep 2; done'
       - run: python3 scripts/smoke_test.py
+      # Without its seed file the first reset fails. Once the file is back, a later one must work.
+      - name: The demo still resets after a failed reset
+        run: |
+          docker run -d --name retry -e RESET_EVERY_SECONDS=10 margindesk-demo
+          docker exec -u root retry mv database/05_seed.sql /tmp/
+          sleep 30
+          docker exec -u root retry mv /tmp/05_seed.sql database/
+          timeout 90 bash -c 'until docker logs retry 2>&1 | grep "^Done"; do sleep 2; done'
+          docker logs retry 2>&1 | grep "Reset failed"
       - if: failure()
-        run: docker logs --tail 100 demo
+        run: docker logs --tail 100 demo; docker logs --tail 40 retry
