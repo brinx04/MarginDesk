@@ -34,3 +34,7 @@ that loss meanwhile; the risk desk's price-shock test shows how large it could b
 **Left out:** interest on the loan, short selling, intraday margin, concentration
 add-ons, fees and taxes. Each needs its own journal entries. A liquidation is
 started by a person; nothing sells automatically when a deadline passes.
+
+Sources: [Reg T 220.12](https://www.law.cornell.edu/cfr/text/12/220.12),
+[FINRA rule 4210](https://www.finra.org/rules-guidance/rulebooks/finra-rules/4210),
+[FINRA on margin calls](https://www.finra.org/investors/insights/margin-calls)

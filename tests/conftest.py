@@ -43,7 +43,7 @@ _ids = itertools.count(1)
 
 
 def bug(finding, reason):
-    """A confirmed bug (docs/PLAN.md). Strict: the fix must remove the mark.
+    """A confirmed bug. Strict: the fix must remove the mark.
 
     Only a failed check or a database error counts, so a broken test or
     fixture cannot hide behind the mark.

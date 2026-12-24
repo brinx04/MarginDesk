@@ -28,8 +28,8 @@ docker run --rm --network margindesk-dev_default -v "$PWD:/repo" \
 ## Old and new code under the same load
 
 2026-12-24, Intel i7-13650HX laptop on mains power, Performance power plan, Docker VM with
-7.6 GiB. Old: `9e13d4e`, whose application and SQL behave as the original `fec6090`.
-New: `acf91de`. Five rounds of 6 seconds each; every round ran both versions on a new
+7.6 GiB. Old: `253abef`, whose application and SQL behave as the original `fec6090`.
+New: `411edf4`. Five rounds of 6 seconds each; every round ran both versions on a new
 database container and swapped which went first. Files: `ab-old-*.json`, `ab-new-*.json`.
 
 Median of the five runs, with the lowest and highest in brackets:
@@ -72,7 +72,7 @@ Correctness did not vary at all:
 new code, one run, `soak.json`. Fifty clients pick at random among orders, deposits,
 withdrawals, margin scans and closing margin calls, on small borrowed accounts, while
 another session moves prices by up to 45% about ten times a second, and sometimes
-crashes them by half or more. Commit `2d97655`.
+crashes them by half or more. Commit `63729fe`.
 
 | | |
 |---|---|
@@ -110,6 +110,23 @@ the scan's filter and the liquidation loop.
 - Dormant accounts got slower. Not investigated further, as 77 ms is acceptable for that report.
 - Plans from `EXPLAIN ANALYZE` are in the two `reports.json` files. Causes and fixes are in
   [decision 7](decisions/0007-tuning.md).
+
+## What was wrong in the original version
+
+Each of these was reproduced before it was fixed, and has a test now.
+
+- **A loss kept margin blocked for ever.** Buy 100 shares at 100 and sell them at 50: 5,000 stayed
+  blocked with no position left. Sell at 200 instead, and the profit was recorded nowhere.
+- **Direct inserts could overspend.** Two sessions each bought for 60,000 on an account with 100,000,
+  because the settlement trigger read the ledger without a lock.
+- **Fills were not checked against orders.** An order for 1 share took two fills of 500.
+- **"Margin" lent nothing.** An account that had borrowed nothing got a margin call, and
+  liquidation suspended the account without selling a share.
+- **The margin scan caused the deadlocks.** It locked positions and then ledgers; orders lock them
+  the other way round.
+- **The transaction lab wrote to a real client's ledger.** A deposit made during a demo vanished
+  from the ledger but stayed in the journal.
+- **The connection pool failed instead of waiting:** 46 of 60 dashboard requests with 20 parallel clients.
 
 ## What did not help
 
