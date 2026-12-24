@@ -79,7 +79,8 @@ CREATE TABLE demat_account (
 --
 --   cash_bal     = deposits - withdrawals + realised P&L. Negative means the
 --                  client owes the firm (a loss larger than their free cash).
---   margin_used  = cash blocked against open positions
+--   margin_used  = the client's own money blocked in open positions; the firm
+--                  lends the rest of the cost
 --   avail_margin = free margin. Generated, so it cannot disagree with the other
 --                  two. It may be negative, which blocks buying and withdrawing.
 CREATE TABLE ledger_account (
@@ -107,10 +108,16 @@ CREATE TABLE stock (
     sector        VARCHAR(50)   NULL,
     current_price DECIMAL(10,2) NOT NULL,
     prev_close    DECIMAL(10,2) NULL,
+    -- House margin rates. A buyer puts up the initial rate; the account's equity
+    -- must then stay above the maintenance rate of the market value.
+    initial_margin_rate     DECIMAL(5,4) NOT NULL DEFAULT 0.5000,
+    maintenance_margin_rate DECIMAL(5,4) NOT NULL DEFAULT 0.2500,
 
     PRIMARY KEY (stock_id),
     UNIQUE KEY uq_stock_symbol (symbol),
-    CONSTRAINT chk_stock_price CHECK (current_price > 0)
+    CONSTRAINT chk_stock_price CHECK (current_price > 0),
+    CONSTRAINT chk_stock_rates CHECK (maintenance_margin_rate > 0
+        AND maintenance_margin_rate <= initial_margin_rate AND initial_margin_rate <= 1)
 ) ENGINE=InnoDB;
 
 -- Every price change is journaled here by trg_stock_price_history,
@@ -141,6 +148,8 @@ CREATE TABLE orders (
     price      DECIMAL(10,2) NOT NULL,
     status     ENUM('PENDING','EXECUTED','CANCELLED','REJECTED') NOT NULL DEFAULT 'PENDING',
     placed_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    margin_rate  DECIMAL(5,4) NOT NULL DEFAULT 1,  -- initial rate when placed, set by trigger
+    source       ENUM('CLIENT','LIQUIDATION') NOT NULL DEFAULT 'CLIENT',
     filled_qty   INT         NOT NULL DEFAULT 0,   -- kept by trg_trade_settle
     last_fill_at DATETIME    NULL,
 
@@ -181,6 +190,7 @@ CREATE TABLE position (
     stock_id       INT           NOT NULL,
     net_qty        INT           NOT NULL,
     cost_basis     DECIMAL(15,2) NOT NULL,
+    margin_blocked DECIMAL(15,2) NOT NULL,   -- the client's own money in cost_basis
 
     PRIMARY KEY (position_id),
     UNIQUE KEY uq_position_acct_stock (account_id, stock_id),
@@ -188,7 +198,7 @@ CREATE TABLE position (
     CONSTRAINT fk_position_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
     CONSTRAINT fk_position_stock   FOREIGN KEY (stock_id)   REFERENCES stock (stock_id),
     CONSTRAINT chk_position_qty  CHECK (net_qty > 0),
-    CONSTRAINT chk_position_cost CHECK (cost_basis >= 0)
+    CONSTRAINT chk_position_cost CHECK (margin_blocked BETWEEN 0 AND cost_basis)
 ) ENGINE=InnoDB AUTO_INCREMENT=601;
 
 -- ---------------------------------------------------------------------------
@@ -202,8 +212,10 @@ CREATE TABLE margin_call (
     deadline   DATE          NOT NULL,
     status     ENUM('OPEN','RESOLVED','LIQUIDATED') NOT NULL DEFAULT 'OPEN',
     created_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    open_account INT GENERATED ALWAYS AS (IF(status = 'OPEN', account_id, NULL)) STORED,
 
     PRIMARY KEY (call_id),
+    UNIQUE KEY uq_mcall_one_open (open_account),   -- one open call per account
     KEY idx_mcall_account (account_id),
     KEY idx_mcall_status  (status),
     CONSTRAINT fk_mcall_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),

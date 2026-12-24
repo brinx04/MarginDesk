@@ -8,11 +8,18 @@
 -- sp_cash_deposit         add funds, journal the movement
 -- sp_cash_withdraw        remove funds (only from free margin)
 -- sp_scan_margin_calls    raise calls where maintenance margin is breached
--- sp_resolve_margin_call  close a call (resolve or liquidate)
+-- sp_resolve_margin_call  close a call (resolve, or sell enough to cover it)
 -- sp_tick_prices          simulated market move
 --
 -- Every procedure that writes uses an EXIT HANDLER so a failure anywhere
 -- rolls the whole unit back and re-raises the original error (RESIGNAL).
+--
+-- Locking rules, the same everywhere, so that no two operations can wait for
+-- each other in a circle:
+--   1. Lock the account's ledger row first, then order or call, then position.
+--   2. Lock one account at a time, and stocks only in stock_id order.
+--   3. Run at READ COMMITTED: it takes no gap locks, and every read after the
+--      ledger lock sees what the previous lock holder committed.
 -- ---------------------------------------------------------------------------
 
 USE margin_trading_db;
@@ -62,6 +69,7 @@ BEGIN
         RESIGNAL;
     END;
 
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     START TRANSACTION;
 
     -- Serialise on the account's ledger row.
@@ -114,6 +122,7 @@ BEGIN
         RESIGNAL;
     END;
 
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     START TRANSACTION;
 
     SELECT account_id INTO v_account_id FROM orders WHERE order_id = p_order_id;
@@ -166,6 +175,7 @@ BEGIN
             SET MESSAGE_TEXT = 'Opening deposit cannot be negative';
     END IF;
 
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     START TRANSACTION;
 
     INSERT INTO user (name, email, phone, pan_no)
@@ -198,7 +208,8 @@ BEGIN
 END$$
 
 -- ---------------------------------------------------------------------------
--- Funds in. Always accepted, including from a suspended client who owes money.
+-- Funds in. Always accepted, including from a client suspended over a debt;
+-- repaying it in full makes the account active again.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_cash_deposit (
     IN p_account_id INT,
@@ -218,6 +229,7 @@ BEGIN
             SET MESSAGE_TEXT = 'Deposit amount must be positive';
     END IF;
 
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     START TRANSACTION;
 
     SELECT cash_bal INTO v_cash
@@ -237,6 +249,11 @@ BEGIN
     INSERT INTO cash_transaction (account_id, txn_type, amount, balance_after, note)
     VALUES (p_account_id, 'DEPOSIT', p_amount, v_cash + p_amount, 'Client deposit');
 
+    IF v_cash < 0 AND v_cash + p_amount >= 0 THEN
+        UPDATE trading_account SET status = 'ACTIVE'
+        WHERE account_id = p_account_id AND status = 'SUSPENDED';
+    END IF;
+
     INSERT INTO audit_log (category, ref_id, status, message)
     VALUES ('CASH', p_account_id, 'SUCCESS',
             CONCAT('Deposit of ', p_amount, ' into account ', p_account_id));
@@ -245,7 +262,7 @@ BEGIN
 END$$
 
 -- ---------------------------------------------------------------------------
--- Funds out. Only free (unblocked) margin of an active account can leave.
+-- Funds out. Only free margin, less any paper loss, of an active account.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_cash_withdraw (
     IN p_account_id INT,
@@ -267,6 +284,7 @@ BEGIN
             SET MESSAGE_TEXT = 'Withdrawal amount must be positive';
     END IF;
 
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     START TRANSACTION;
 
     SELECT cash_bal, avail_margin INTO v_cash, v_avail
@@ -288,7 +306,7 @@ BEGIN
             SET MESSAGE_TEXT = 'Withdrawal rejected: account is not active';
     END IF;
 
-    IF v_avail < p_amount THEN
+    IF v_avail + fn_unrealized_loss(p_account_id) < p_amount THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Withdrawal rejected: amount exceeds free margin';
     END IF;
@@ -308,57 +326,85 @@ BEGIN
 END$$
 
 -- ---------------------------------------------------------------------------
--- Maintenance-margin sweep. Rule: free margin must stay above 25% of the
--- current market value of open long positions. Accounts in breach (and
--- without an existing OPEN call) get a margin call for the shortfall,
--- with a T+3 deadline.
+-- Maintenance-margin sweep. An account gets a call when its equity is below the
+-- maintenance requirement of its positions (see v_account_overview), for the
+-- shortfall, due in 3 days, unless it already has an open call.
+--
+-- Candidates are found with a plain read that locks nothing. Each one is then
+-- locked, checked again and committed on its own, so the sweep never holds more
+-- than one account.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_scan_margin_calls (
     OUT p_calls_created INT
 )
 BEGIN
+    DECLARE v_done       BOOL DEFAULT FALSE;
+    DECLARE v_account_id INT;
+    DECLARE v_locked     INT;
+    DECLARE v_shortfall  DECIMAL(15,2);
+
+    DECLARE candidates CURSOR FOR
+        SELECT a.account_id
+        FROM v_account_overview a
+        LEFT JOIN margin_call mc ON mc.open_account = a.account_id
+        WHERE a.equity < a.maintenance_req
+          AND mc.call_id IS NULL
+        ORDER BY a.account_id;
+
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = TRUE;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
         RESIGNAL;
     END;
 
-    START TRANSACTION;
+    SET p_calls_created = 0;
 
-    INSERT INTO margin_call (account_id, amount, deadline, status)
-    SELECT l.account_id,
-           ROUND(req.maintenance - l.avail_margin, 2),
-           DATE_ADD(CURDATE(), INTERVAL 3 DAY),
-           'OPEN'
-    FROM ledger_account l
-    JOIN (
-        SELECT p.account_id,
-               SUM(p.net_qty * s.current_price) * 0.25 AS maintenance
-        FROM position p
-        JOIN stock s ON s.stock_id = p.stock_id
-        WHERE p.net_qty > 0
-        GROUP BY p.account_id
-    ) req ON req.account_id = l.account_id
-    LEFT JOIN margin_call mc
-           ON mc.account_id = l.account_id AND mc.status = 'OPEN'
-    WHERE mc.call_id IS NULL
-      AND l.avail_margin < req.maintenance;
+    OPEN candidates;
+    sweep: LOOP
+        FETCH candidates INTO v_account_id;
+        IF v_done THEN
+            LEAVE sweep;
+        END IF;
 
-    SET p_calls_created = ROW_COUNT();
+        SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+        START TRANSACTION;
+
+        SELECT ledger_id INTO v_locked
+        FROM ledger_account
+        WHERE account_id = v_account_id
+        FOR UPDATE;
+
+        SELECT maintenance_req - equity INTO v_shortfall
+        FROM v_account_overview
+        WHERE account_id = v_account_id;
+
+        IF v_shortfall > 0 AND NOT EXISTS
+            (SELECT 1 FROM margin_call WHERE open_account = v_account_id) THEN
+            INSERT INTO margin_call (account_id, amount, deadline)
+            VALUES (v_account_id, v_shortfall, DATE_ADD(CURDATE(), INTERVAL 3 DAY));
+            SET p_calls_created = p_calls_created + 1;
+        END IF;
+
+        COMMIT;
+    END LOOP;
+    CLOSE candidates;
 
     INSERT INTO audit_log (category, ref_id, status, message)
     VALUES ('RISK', NULL, 'SUCCESS',
             CONCAT('Maintenance margin sweep: ', p_calls_created, ' call(s) raised'));
-
     COMMIT;
 END$$
 
 -- ---------------------------------------------------------------------------
 -- Close a margin call.
---   RESOLVE   -> client topped up; call only closes if the shortfall is gone.
---   LIQUIDATE -> broker steps in; call marked LIQUIDATED and the trading
---                account suspended. (Force-selling the book is left as a
---                documented simplification.)
+--   RESOLVE   -> only if equity is back above the maintenance requirement.
+--   LIQUIDATE -> only if it is still below. Sells the largest position first,
+--                and only as many shares as it takes for equity to cover the
+--                INITIAL requirement of what is left; stopping at maintenance
+--                would mean another call on the next price tick. If the client
+--                still owes money when everything is sold, the account is
+--                suspended until the debt is repaid.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_resolve_margin_call (
     IN p_call_id INT,
@@ -366,9 +412,18 @@ CREATE PROCEDURE sp_resolve_margin_call (
 )
 BEGIN
     DECLARE v_account_id INT;
+    DECLARE v_locked     INT;
     DECLARE v_status     VARCHAR(20);
-    DECLARE v_avail      DECIMAL(15,2);
+    DECLARE v_equity     DECIMAL(15,2);
     DECLARE v_maint      DECIMAL(15,2);
+    DECLARE v_initial    DECIMAL(15,2);
+    DECLARE v_cash       DECIMAL(15,2);
+    DECLARE v_stock_id   INT;
+    DECLARE v_held       INT;
+    DECLARE v_price      DECIMAL(10,2);
+    DECLARE v_rate       DECIMAL(5,4);
+    DECLARE v_qty        INT;
+    DECLARE v_sold       INT DEFAULT 0;
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -376,34 +431,46 @@ BEGIN
         RESIGNAL;
     END;
 
+    IF UPPER(p_action) NOT IN ('RESOLVE', 'LIQUIDATE') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Action must be RESOLVE or LIQUIDATE';
+    END IF;
+
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     START TRANSACTION;
 
-    SELECT account_id, status INTO v_account_id, v_status
-    FROM margin_call
-    WHERE call_id = p_call_id
-    FOR UPDATE;
+    SELECT account_id INTO v_account_id FROM margin_call WHERE call_id = p_call_id;
 
     IF v_account_id IS NULL THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Unknown margin call';
     END IF;
 
+    SELECT ledger_id INTO v_locked
+    FROM ledger_account
+    WHERE account_id = v_account_id
+    FOR UPDATE;
+
+    SELECT status INTO v_status FROM margin_call WHERE call_id = p_call_id FOR UPDATE;
+
     IF v_status <> 'OPEN' THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Margin call is already closed';
     END IF;
 
-    IF UPPER(p_action) = 'RESOLVE' THEN
-        SELECT l.avail_margin,
-               COALESCE(SUM(p.net_qty * s.current_price), 0) * 0.25
-        INTO v_avail, v_maint
-        FROM ledger_account l
-        LEFT JOIN position p ON p.account_id = l.account_id AND p.net_qty > 0
-        LEFT JOIN stock s    ON s.stock_id = p.stock_id
-        WHERE l.account_id = v_account_id
-        GROUP BY l.avail_margin;
+    -- Hold the prices still while they decide what happens.
+    SELECT STRAIGHT_JOIN COUNT(*) INTO v_locked
+    FROM position p
+    JOIN stock s ON s.stock_id = p.stock_id
+    WHERE p.account_id = v_account_id
+    FOR SHARE OF s;
 
-        IF v_avail < v_maint THEN
+    SELECT equity, maintenance_req, initial_req INTO v_equity, v_maint, v_initial
+    FROM v_account_overview
+    WHERE account_id = v_account_id;
+
+    IF UPPER(p_action) = 'RESOLVE' THEN
+        IF v_equity < v_maint THEN
             SIGNAL SQLSTATE '45000'
                 SET MESSAGE_TEXT = 'Cannot resolve: account still below maintenance margin';
         END IF;
@@ -413,19 +480,53 @@ BEGIN
         INSERT INTO audit_log (category, ref_id, status, message)
         VALUES ('RISK', p_call_id, 'SUCCESS',
                 CONCAT('Margin call ', p_call_id, ' resolved for account ', v_account_id));
+    ELSE
+        IF v_equity >= v_maint THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Cannot liquidate: account is back above maintenance margin';
+        END IF;
 
-    ELSEIF UPPER(p_action) = 'LIQUIDATE' THEN
+        WHILE v_equity < v_initial DO   -- initial_req is 0 once everything is sold
+            SELECT p.stock_id, p.net_qty, s.current_price, s.initial_margin_rate
+            INTO   v_stock_id, v_held, v_price, v_rate
+            FROM position p
+            JOIN stock s ON s.stock_id = p.stock_id
+            WHERE p.account_id = v_account_id
+            ORDER BY p.net_qty * s.current_price DESC, p.stock_id
+            LIMIT 1;
+
+            -- Selling at the market price leaves equity as it is and lowers the
+            -- requirement by price x rate for each share.
+            SET v_qty = LEAST(v_held, CEIL((v_initial - v_equity) / (v_price * v_rate)));
+
+            INSERT INTO orders (account_id, stock_id, side, qty, price, source)
+            VALUES (v_account_id, v_stock_id, 'SELL', v_qty, v_price, 'LIQUIDATION');
+            INSERT INTO trade (order_id, qty, price)
+            VALUES (LAST_INSERT_ID(), v_qty, v_price);
+            SET v_sold = v_sold + v_qty;
+
+            SELECT equity, initial_req INTO v_equity, v_initial
+            FROM v_account_overview
+            WHERE account_id = v_account_id;
+
+            IF v_initial = 0 THEN
+                SET v_equity = GREATEST(v_equity, 0);   -- nothing left to sell
+            END IF;
+        END WHILE;
+
         UPDATE margin_call SET status = 'LIQUIDATED' WHERE call_id = p_call_id;
 
-        UPDATE trading_account SET status = 'SUSPENDED' WHERE account_id = v_account_id;
+        SELECT cash_bal INTO v_cash FROM ledger_account WHERE account_id = v_account_id;
+        IF v_initial = 0 AND v_cash < 0 THEN
+            UPDATE trading_account SET status = 'SUSPENDED' WHERE account_id = v_account_id;
+        END IF;
 
         INSERT INTO audit_log (category, ref_id, status, message)
         VALUES ('RISK', p_call_id, 'SUCCESS',
-                CONCAT('Margin call ', p_call_id, ' liquidated; account ',
-                       v_account_id, ' suspended'));
-    ELSE
-        SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Action must be RESOLVE or LIQUIDATE';
+                CONCAT('Margin call ', p_call_id, ' liquidated: sold ', v_sold,
+                       ' share(s) for account ', v_account_id,
+                       IF(v_initial = 0 AND v_cash < 0,
+                          CONCAT('; client owes ', -v_cash, ', account suspended'), '')));
     END IF;
 
     COMMIT;
@@ -444,6 +545,7 @@ BEGIN
         RESIGNAL;
     END;
 
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     START TRANSACTION;
 
     UPDATE stock

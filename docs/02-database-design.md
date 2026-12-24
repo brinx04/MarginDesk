@@ -38,6 +38,8 @@ erDiagram
         varchar sector
         decimal current_price "CHECK > 0"
         decimal prev_close
+        decimal initial_margin_rate
+        decimal maintenance_margin_rate
     }
     ORDERS {
         int order_id PK
@@ -49,6 +51,8 @@ erDiagram
         enum status "PENDING / EXECUTED / CANCELLED / REJECTED"
         datetime placed_at
         int filled_qty
+        decimal margin_rate
+        enum source "CLIENT / LIQUIDATION"
     }
     TRADE {
         int trade_id PK
@@ -63,6 +67,7 @@ erDiagram
         int stock_id FK
         int net_qty
         decimal cost_basis "exact"
+        decimal margin_blocked
     }
     MARGIN_CALL {
         int call_id PK
@@ -134,9 +139,8 @@ erDiagram
 
 ## Ledger semantics
 
-- A BUY adds its exact cost to the position and blocks that much margin.
-- A SELL removes cost at the average, releases that much margin, and posts the
-  profit or loss to cash and to the `cash_transaction` journal.
+- A BUY adds its exact cost to the position and blocks its initial margin.
+- A SELL removes cost and margin at the average, and posts the profit or loss to cash and to the `cash_transaction` journal.
 - `avail_margin` is a generated column: `cash_bal - margin_used`.
 - `trade`, `cash_transaction` and `audit_log` are append-only: triggers refuse
   `UPDATE` and `DELETE`.
@@ -145,20 +149,25 @@ These hold after every committed transaction and are checked at the end of every
 test run by replaying all trades ([decision 3](decisions/0003-accounting-model.md)):
 
     cash_bal    = deposits - withdrawals + realised P&L
-    margin_used = cost of the open positions
+    margin_used = margin blocked by the open positions
 
 Every operation on an account locks its `ledger_account` row first, then the
 order, then the position. The triggers take the same locks, so inserting orders
 and trades without the procedures is just as safe.
 
-## Maintenance margin rule
+## Margin rules
 
-`sp_scan_margin_calls` raises an OPEN call (deadline T+3) for any account
-whose free margin is below **25% of the market value of its open long
-positions**, skipping accounts that already have an open call. The shortfall
-is the call amount. `sp_resolve_margin_call` refuses to resolve a call while
-the account is still below requirement; liquidation marks the call
-LIQUIDATED and suspends the trading account.
+A BUY blocks the stock's initial margin rate (50% by default) and the firm lends
+the rest. `v_account_overview` works out equity, loan and requirements in one
+place, and the procedures use that view, so the pages and the rules cannot drift
+apart. The model and its limits are in [decision 4](decisions/0004-margin-model.md).
+
+- `sp_scan_margin_calls` finds accounts whose equity is below maintenance without
+  locking anything, then locks, re-checks and commits them one at a time. A unique
+  key on a generated column allows one open call per account.
+- `sp_resolve_margin_call` refuses to resolve while equity is still short, and
+  refuses to liquidate once it is not. Liquidation sells the largest position
+  first, only until equity covers the initial margin again.
 
 ## Indexing
 

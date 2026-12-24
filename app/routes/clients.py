@@ -1,5 +1,5 @@
 import mysql.connector
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from app.money import parse_amount
 from app.services import clients
@@ -12,6 +12,15 @@ def index():
     return render_template("clients.html",
                            accounts=clients.overview(),
                            journal=clients.cash_journal())
+
+
+@bp.route("/clients/<int:account_id>")
+def statement(account_id):
+    account = clients.statement(account_id)
+    if account is None:
+        abort(404)
+    return render_template("statement.html", a=account,
+                           positions=clients.positions(account_id))
 
 
 @bp.route("/clients/open", methods=["POST"])

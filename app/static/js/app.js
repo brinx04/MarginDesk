@@ -12,6 +12,7 @@
     var qtyInput = ticket.querySelector("[name=qty]");
     var priceInput = document.getElementById("ticket-price");
     var valueOut = document.getElementById("ticket-value");
+    var neededOut = document.getElementById("ticket-needed");
     var marginOut = document.getElementById("ticket-margin");
     var submitBtn = document.getElementById("ticket-submit");
     var buyBtn = document.getElementById("side-buy");
@@ -28,13 +29,17 @@
       var value = qty * price;
       var avail = availMargin();
       var isBuy = sideInput.value === "BUY";
+      var stock = stockSel.options[stockSel.selectedIndex];
+      var needed = isBuy ? value * parseFloat(stock.getAttribute("data-rate")) : 0;
 
+      neededOut.textContent = needed.toLocaleString("en-IN", {
+        minimumFractionDigits: 2, maximumFractionDigits: 2 });
       valueOut.textContent = value.toLocaleString("en-IN", {
         minimumFractionDigits: 2, maximumFractionDigits: 2 });
       marginOut.textContent = avail.toLocaleString("en-IN", {
         minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-      var over = isBuy && value > avail;
+      var over = needed > avail;
       marginOut.classList.toggle("warn", over);
       submitBtn.disabled = over || qty <= 0 || price <= 0;
     }

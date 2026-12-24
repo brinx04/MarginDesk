@@ -21,15 +21,32 @@ def call_history(limit=20):
 
 
 def leverage_table():
-    """Margin utilisation per account, worst first."""
+    """Every account, closest to a margin call first."""
     return db.query("""
-        SELECT account_id, client_name, risk_level, status,
-               cash_bal, margin_used, avail_margin, market_value,
-               ROUND(margin_used / NULLIF(cash_bal, 0) * 100, 1) AS utilisation_pct,
-               ROUND(market_value * 0.25, 2)                     AS maintenance_req
+        SELECT account_id, client_name, status, equity, loan, market_value, maintenance_req,
+               ROUND(market_value / NULLIF(GREATEST(equity, 0), 0), 2)            AS leverage,
+               ROUND(maintenance_req / NULLIF(GREATEST(equity, 0), 0) * 100, 1)   AS used_pct
         FROM v_account_overview
-        ORDER BY utilisation_pct DESC
+        ORDER BY market_value = 0, equity <= 0 DESC, used_pct DESC, account_id
     """)
+
+
+def shock(fall_pct):
+    """What a fall of every price by fall_pct percent would do, before any selling."""
+    return db.query("""
+        SELECT account_id, client_name, equity_after, requirement_after,
+               equity_after < requirement_after  AS called,
+               GREATEST(-equity_after, 0)        AS firm_loss
+        FROM (
+            SELECT account_id, client_name,
+                   ROUND(equity - market_value * %(fall)s / 100, 2)       AS equity_after,
+                   ROUND(maintenance_req * (100 - %(fall)s) / 100, 2)     AS requirement_after
+            FROM v_account_overview
+            WHERE open_positions > 0
+        ) t
+        WHERE equity_after < requirement_after
+        ORDER BY equity_after - requirement_after
+    """, {"fall": fall_pct})
 
 
 def sector_exposure():

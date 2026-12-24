@@ -14,8 +14,8 @@ the tests.
 | 1 | Tests, CI, load scripts | done; baseline of the unchanged code still to be measured on a quiet machine |
 | 2 | Lab isolation (moved ahead of accounting: the lab writes the columns that accounting locks down) | done |
 | 3 | Accounting: exact cost, realised P&L, fill checks, append-only journal | done |
-| 4 | Leverage and liquidation | next |
-| 5 | Concurrency: one lock order, account-by-account scans, safe retries, pool | |
+| 4 | Leverage and liquidation; scan rewritten account by account, which removes the deadlock | done |
+| 5 | Concurrency: safe retries, duplicate-order protection, connection pool | next |
 | 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | |
 | 7 | Docker | |
 | 8 | Load tests and tuning, 100,000-operation run | |
@@ -36,9 +36,9 @@ the tests.
 | A1 | A loss blocks margin forever | Confirmed. Buy 100 at 100, sell at 50: cash 10,000, margin used 5,000, no positions. | 3 |
 | A2 | Profit disappears | Confirmed. Sell at 200 instead: cash is still 10,000 and nothing records the profit. | 3 |
 | A3 | Docs say realised P&L flows back | Confirmed. The design doc also cites seed consistency checks that do not exist; seeded accounts 101 and 104 are off by 307.50 and 216.00. | 3 |
-| A4 | "Margin" is 1x | Confirmed. An account that borrowed nothing gets a margin call. | |
-| A5 | Liquidation sells nothing | Confirmed. The account is suspended with its shares, cannot sell them, and is called again by the next scan. | |
-| B1 | Deadlocks under load | Confirmed, with a narrower cause: only the margin scan. It locks positions then ledgers; orders lock ledgers then positions. | |
+| A4 | "Margin" is 1x | Confirmed. An account that borrowed nothing gets a margin call. | 4 |
+| A5 | Liquidation sells nothing | Confirmed. The account is suspended with its shares, cannot sell them, and is called again by the next scan. | 4 |
+| B1 | Deadlocks under load | Confirmed, with a narrower cause: only the margin scan. It locks positions then ledgers; orders lock ledgers then positions. | 4 |
 | B2 | The lab can overwrite real changes | Confirmed. A deposit made during demo B2 vanished from the ledger but stayed in the journal. | 2 |
 | B3 | Lab results are shared by all visitors | Confirmed. | 2 |
 | B4 | Savepoint demo uses one session, not two | Confirmed. Only B1 to B3 use two sessions. | docs: 2 |
