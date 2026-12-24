@@ -19,7 +19,7 @@ the tests.
 | 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | done |
 | 7 | Docker | done |
 | 8 | Load tests and tuning, 250,000-operation run | done; see [RESULTS.md](RESULTS.md) |
-| 9 | Demo with scheduled reset | live at <https://margindesk.onrender.com>; uptime check not set up yet. See [05-deploy.md](05-deploy.md) |
+| 9 | Demo with scheduled reset | live at <https://margindesk.onrender.com>; UptimeRobot checks `/health`. See [05-deploy.md](05-deploy.md) |
 | 10 | README, `docs/INTERVIEW.md` | done |
 
 ## Decisions
