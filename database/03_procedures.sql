@@ -377,6 +377,7 @@ BEGIN
         FROM v_account_overview a
         LEFT JOIN margin_call mc ON mc.open_account = a.account_id
         WHERE a.equity < a.maintenance_req
+          AND a.open_positions > 0        -- a debt with nothing left to sell is not a call
           AND mc.call_id IS NULL
         ORDER BY a.account_id;
 
@@ -404,7 +405,7 @@ BEGIN
         WHERE account_id = v_account_id
         FOR UPDATE;
 
-        SELECT maintenance_req - equity INTO v_shortfall
+        SELECT IF(open_positions > 0, maintenance_req - equity, 0) INTO v_shortfall
         FROM v_account_overview
         WHERE account_id = v_account_id;
 
@@ -515,7 +516,8 @@ BEGIN
                 SET MESSAGE_TEXT = 'Cannot liquidate: account is back above maintenance margin';
         END IF;
 
-        WHILE v_equity < v_initial DO   -- initial_req is 0 once everything is sold
+        -- initial_req is 0 once everything is sold, perhaps by the client before this call.
+        WHILE v_initial > 0 AND v_equity < v_initial DO
             SELECT p.stock_id, p.net_qty, s.current_price, s.initial_margin_rate
             INTO   v_stock_id, v_held, v_price, v_rate
             FROM position p
@@ -537,10 +539,6 @@ BEGIN
             SELECT equity, initial_req INTO v_equity, v_initial
             FROM v_account_overview
             WHERE account_id = v_account_id;
-
-            IF v_initial = 0 THEN
-                SET v_equity = GREATEST(v_equity, 0);   -- nothing left to sell
-            END IF;
         END WHILE;
 
         UPDATE margin_call SET status = 'LIQUIDATED' WHERE call_id = p_call_id;
