@@ -32,8 +32,10 @@ It is for sample data only.
 
 **The first page can take about a minute if the demo was asleep or has just restarted.**
 Render stops a free service after 15 minutes without a visitor, and may restart it at any time.
-It then starts with fresh sample data, which also resets every hour. An UptimeRobot monitor
-opens `/health` every 5 minutes, to keep the demo awake and to send an alert when it is down.
+It then starts with fresh sample data, which also resets every hour. An uptime monitor on
+`/health` sends an alert when the demo is down. It can also keep the demo awake, but only if
+its requests arrive less than 15 minutes apart. To check, wait 20 minutes and open `/robots.txt`:
+Render answers it with `Disallow: /` while the demo sleeps, without waking it.
 
 Staying awake all month takes up to 744 of the 750 free hours a month, so run no other free service in
 the same Render workspace: when the hours run out, Render suspends them all until next month.
