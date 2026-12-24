@@ -61,12 +61,14 @@ def background(service, period, stop, counts, tag):
 
 
 def swing_prices(conn, rng):
-    """A violent market, so that accounts are called and liquidated."""
+    """A violent market, so that accounts are called and liquidated. Now and then it
+    crashes, which leaves some clients owing more than they have."""
     cur = conn.cursor()
+    low, high = (0.3, 0.5) if rng.random() < 0.1 else (0.7, 1.45)
     for stock_id in range(1, 5):
         cur.execute("UPDATE stock SET current_price = LEAST(GREATEST("
                     "ROUND(current_price * %s, 2), 20), 9000) WHERE stock_id = %s",
-                    (rng.uniform(0.7, 1.35), stock_id))
+                    (rng.uniform(low, high), stock_id))
     cur.close()
 
 
@@ -208,6 +210,10 @@ def run_once(profile, clients, seconds, operations, seed):
             for s in ("OPEN", "RESOLVED", "LIQUIDATED")}
         result["liquidation_sales"] = common.value(
             conn, "SELECT COUNT(*) FROM orders WHERE source = 'LIQUIDATION'")
+        result["accounts_in_debt_at_end"] = common.value(
+            conn, "SELECT COUNT(*) FROM ledger_account WHERE cash_bal < 0")
+        result["liquidations_that_left_a_debt"] = common.value(
+            conn, "SELECT COUNT(*) FROM audit_log WHERE message LIKE '%client owes%'")
         result["trades"] = common.value(conn, "SELECT COUNT(*) FROM trade")
     return result, conn
 
