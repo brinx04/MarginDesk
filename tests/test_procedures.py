@@ -60,6 +60,30 @@ def test_a_rejected_order_is_recorded(db):
     assert "insufficient available margin" in row["message"]
 
 
+@pytest.mark.parametrize("side, limit, accepted", [
+    ("BUY", 100, True), ("BUY", 99.99, False), ("SELL", 100, True), ("SELL", 100.01, False)])
+def test_the_price_limit_protects_the_client(db, side, limit, accepted):
+    account, stock = db.client(), db.stock(100)
+    db.place(account, stock, "BUY", 1)
+    if accepted:
+        db.place(account, stock, side, 1, limit)
+    else:
+        with pytest.raises(Error, match="worse than your limit"):
+            db.place(account, stock, side, 1, limit)
+
+
+def test_repeating_a_request_does_not_trade_twice(db):
+    account, other, stock = db.client(), db.client(), db.stock(100)
+    first = db.place(account, stock, "BUY", 5, key="k1")
+    db.set_price(stock, 200)  # a retry returns the original fill, whatever happened since
+    assert db.call("sp_place_order", account, stock, "BUY", 5, None, "k1", 0, 0)[6:] == (
+        first, 100)
+    assert db.qty(account, stock) == 5
+    with pytest.raises(Error, match="used for another order"):
+        db.place(account, stock, "BUY", 6, key="k1")
+    assert db.place(other, stock, "BUY", 5, key="k1") != first  # keys are per account
+
+
 def test_cancel_only_works_on_a_pending_order(db):
     account, stock = db.client(), db.stock()
     order = db.run("INSERT INTO orders (account_id, stock_id, side, qty, price) "

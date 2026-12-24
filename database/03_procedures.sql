@@ -39,7 +39,10 @@ DELIMITER $$
 -- Place and execute an order as one atomic unit:
 --   lock ledger row -> read the live price -> insert order (validation trigger)
 --   -> insert trade (settlement trigger) -> audit.
--- The caller never supplies a price; the fill price is returned in p_price.
+-- The fill price is always the live one, returned in p_price. p_limit (optional)
+-- refuses the order if that price is worse than the caller accepts.
+-- p_client_key (optional) makes a repeat harmless: the same key on the same
+-- account returns the first order instead of trading again.
 -- A refused order is rolled back and then recorded in audit_log.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_place_order (
@@ -47,11 +50,14 @@ CREATE PROCEDURE sp_place_order (
     IN  p_stock_id   INT,
     IN  p_side       VARCHAR(4),
     IN  p_qty        INT,
+    IN  p_limit      DECIMAL(10,2),
+    IN  p_client_key CHAR(36),
     OUT p_order_id   INT,
     OUT p_price      DECIMAL(10,2)
 )
-BEGIN
+place: BEGIN
     DECLARE v_locked INT;
+    DECLARE v_same   BOOL;
     DECLARE v_state  CHAR(5);
     DECLARE v_error  VARCHAR(400);
 
@@ -78,6 +84,21 @@ BEGIN
     WHERE account_id = p_account_id
     FOR UPDATE;
 
+    IF p_client_key IS NOT NULL THEN
+        SELECT order_id, price, stock_id = p_stock_id AND side = p_side AND qty = p_qty
+        INTO   p_order_id, p_price, v_same
+        FROM   orders
+        WHERE  account_id = p_account_id AND client_key = p_client_key;
+
+        IF v_same THEN
+            COMMIT;
+            LEAVE place;
+        ELSEIF p_order_id IS NOT NULL THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Order rejected: this request id was used for another order';
+        END IF;
+    END IF;
+
     -- FOR SHARE, so a concurrent sp_tick_prices cannot move it mid-order.
     SELECT current_price INTO p_price
     FROM stock
@@ -89,8 +110,13 @@ BEGIN
             SET MESSAGE_TEXT = 'Order rejected: unknown stock';
     END IF;
 
-    INSERT INTO orders (account_id, stock_id, side, qty, price)
-    VALUES (p_account_id, p_stock_id, p_side, p_qty, p_price);
+    IF (p_side = 'BUY' AND p_price > p_limit) OR (p_side = 'SELL' AND p_price < p_limit) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Order rejected: the market price is worse than your limit';
+    END IF;
+
+    INSERT INTO orders (account_id, stock_id, side, qty, price, client_key)
+    VALUES (p_account_id, p_stock_id, p_side, p_qty, p_price, p_client_key);
 
     SET p_order_id = LAST_INSERT_ID();
 

@@ -142,3 +142,36 @@ def test_a_call_cannot_be_liquidated_twice(db, session):
         [lambda s=s: s.call("sp_resolve_margin_call", call, "LIQUIDATE") for s in sessions])
     assert sum("already closed" in str(r) for r in results) == 3
     assert db.qty(account, stock) == 6  # equity 200 supports 400 of shares at 60 each
+
+
+def test_a_double_click_buys_once(db, session):
+    account, stock = db.client(), db.stock(100)
+    sessions = [session(autocommit=True) for _ in range(5)]
+    results = in_parallel(
+        [lambda s=s: s.place(account, stock, "BUY", 3, key="click") for s in sessions])
+    assert len(set(results)) == 1
+    assert db.qty(account, stock) == 3
+
+
+def test_the_app_retries_a_real_deadlock(app, db, session):
+    """The other session holds stock B and wants A; the tick holds A and wants B."""
+    from app import metrics
+    from app.services import market
+    first, last = db.stock(100), db.stock(100)
+    other = session()
+    # More changed rows than the tick, so InnoDB picks the tick as the victim.
+    for _ in range(300):
+        other.run("INSERT INTO audit_log (category, status, message) VALUES ('T', 'T', 'T')")
+    other.run("UPDATE stock SET current_price = 50 WHERE stock_id = %s", (last,))
+    before = metrics.snapshot()["deadlock_or_timeout_retries"]
+
+    results = []
+    tick = threading.Thread(target=lambda: results.append(market.tick()))
+    tick.start()
+    time.sleep(0.5)
+    other.run("UPDATE stock SET current_price = 50 WHERE stock_id = %s", (first,))
+    other.conn.commit()
+    tick.join(30)
+    assert results == [None]
+    assert metrics.snapshot()["deadlock_or_timeout_retries"] > before
+    assert 49 <= db.value("SELECT current_price FROM stock WHERE stock_id = %s", (last,)) <= 51

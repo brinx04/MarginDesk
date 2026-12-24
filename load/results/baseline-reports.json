@@ -1,0 +1,200 @@
+{
+  "date": "2026-12-24",
+  "commit": "9e13d4e (app and SQL behave as in fec6090)",
+  "machine": "Intel i7-13650HX laptop on battery, 20 logical CPUs, 7.6 GiB Docker VM, Windows 11",
+  "mysql": "8.4.13",
+  "python": "3.13.18",
+  "rows": {
+    "orders": 1000028,
+    "trade": 1000025
+  },
+  "repeats": 5,
+  "timings": {
+    "blotter, latest 200": {
+      "first_ms": 9944.6,
+      "median_ms": 2543.4,
+      "max_ms": 2803.6
+    },
+    "blotter, latest 200 buys": {
+      "first_ms": 2265.0,
+      "median_ms": 2221.0,
+      "max_ms": 2465.1
+    },
+    "blotter, pending": {
+      "first_ms": 1982.5,
+      "median_ms": 1884.5,
+      "max_ms": 1994.5
+    },
+    "recent orders, latest 8": {
+      "first_ms": 2505.1,
+      "median_ms": 2244.8,
+      "max_ms": 2345.4
+    },
+    "report: margin-utilisation": {
+      "first_ms": 1.9,
+      "median_ms": 1.3,
+      "max_ms": 1.5
+    },
+    "report: sector-exposure": {
+      "first_ms": 3.4,
+      "median_ms": 1.8,
+      "max_ms": 1.9
+    },
+    "report: open-margin-calls": {
+      "first_ms": 4.3,
+      "median_ms": 1.5,
+      "max_ms": 1.8
+    },
+    "report: dormant-accounts": {
+      "first_ms": 7.4,
+      "median_ms": 5.5,
+      "max_ms": 6.5
+    },
+    "report: unfilled-orders": {
+      "first_ms": 2727.5,
+      "median_ms": 2415.9,
+      "max_ms": 2444.6
+    },
+    "report: diversification": {
+      "first_ms": 1.5,
+      "median_ms": 1.0,
+      "max_ms": 1.2
+    },
+    "report: vwap": {
+      "first_ms": 2457.0,
+      "median_ms": 2292.1,
+      "max_ms": 2573.0
+    },
+    "report: trade-journal": {
+      "first_ms": 3263.4,
+      "median_ms": 3414.3,
+      "max_ms": 3463.0
+    },
+    "report: turnover": {
+      "first_ms": 2288.2,
+      "median_ms": 2204.5,
+      "max_ms": 2408.6
+    },
+    "report: above-average": {
+      "first_ms": 2.0,
+      "median_ms": 1.0,
+      "max_ms": 1.0
+    },
+    "report: day-movers": {
+      "first_ms": 0.9,
+      "median_ms": 0.8,
+      "max_ms": 0.9
+    },
+    "report: cash-flow": {
+      "first_ms": 1.4,
+      "median_ms": 1.1,
+      "max_ms": 1.4
+    },
+    "report: biggest-positions": {
+      "first_ms": 2.1,
+      "median_ms": 1.3,
+      "max_ms": 1.6
+    },
+    "report: price-path": {
+      "first_ms": 1.3,
+      "median_ms": 1.0,
+      "max_ms": 1.1
+    },
+    "page: /": {
+      "first_ms": 2819.5,
+      "median_ms": 2441.0,
+      "max_ms": 2637.1
+    },
+    "page: /orders": {
+      "first_ms": 2640.8,
+      "median_ms": 2480.7,
+      "max_ms": 3110.1
+    },
+    "page: /portfolio": {
+      "first_ms": 290.7,
+      "median_ms": 9.2,
+      "max_ms": 9.4
+    },
+    "page: /clients": {
+      "first_ms": 169.5,
+      "median_ms": 4.2,
+      "max_ms": 11.4
+    },
+    "page: /risk": {
+      "first_ms": 210.6,
+      "median_ms": 8.3,
+      "max_ms": 11.1
+    }
+  },
+  "explain_analyze": {
+    "blotter, latest 200": [
+      "-> Limit: 200 row(s)  (cost=99.5e+9 rows=200) (actual time=2423..2424 rows=200 loops=1)",
+      "    -> Nested loop left join  (cost=99.5e+9 rows=995e+9) (actual time=2423..2424 rows=200 loops=1)",
+      "        -> Nested loop inner join  (cost=1.15e+6 rows=997234) (actual time=377..377 rows=200 loops=1)",
+      "            -> Nested loop inner join  (cost=799651 rows=997234) (actual time=377..377 rows=200 loops=1)",
+      "                -> Nested loop inner join  (cost=450620 rows=997234) (actual time=377..377 rows=200 loops=1)",
+      "                    -> Sort: placed_at DESC, order_id DESC  (cost=101588 rows=997234) (actual time=376..376 rows=200 loops=1)",
+      "                        -> Table scan on o  (cost=101588 rows=997234) (actual time=1.33..144 rows=1e+6 loops=1)",
+      "                    -> Single-row index lookup on ta using PRIMARY (account_id=o.account_id)  (cost=0.25 rows=1) (actual time=924e-6..944e-6 rows=1 loops=200)",
+      "                -> Single-row index lookup on u using PRIMARY (user_id=ta.user_id)  (cost=0.25 rows=1) (actual time=605e-6..626e-6 rows=1 loops=200)",
+      "            -> Single-row index lookup on s using PRIMARY (stock_id=o.stock_id)  (cost=0.25 rows=1) (actual time=598e-6..621e-6 rows=1 loops=200)",
+      "        -> Index lookup on f using <auto_key0> (order_id=o.order_id)  (cost=300759..300762 rows=10) (actual time=10.2..10.2 rows=1 loops=200)",
+      "            -> Materialize  (cost=300759..300759 rows=997875) (actual time=2047..2047 rows=1e+6 loops=1)",
+      "                -> Group aggregate: sum(trade.qty), max(trade.executed_at)  (cost=200972 rows=997875) (actual time=5.13..949 rows=1e+6 loops=1)",
+      "                    -> Index scan on trade using idx_trade_order  (cost=101184 rows=997875) (actual time=4.09..801 rows=1e+6 loops=1)"
+    ],
+    "report: unfilled-orders": [
+      "-> Sort: o.placed_at DESC  (actual time=2989..2989 rows=3 loops=1)",
+      "    -> Stream results  (cost=111e+9 rows=1.11e+12) (actual time=1194..2989 rows=3 loops=1)",
+      "        -> Nested loop antijoin  (cost=111e+9 rows=1.11e+12) (actual time=1194..2989 rows=3 loops=1)",
+      "            -> Nested loop inner join  (cost=554549 rows=1.11e+6) (actual time=4.49..1579 rows=1e+6 loops=1)",
+      "                -> Nested loop inner join  (cost=166735 rows=1.11e+6) (actual time=4.48..1008 rows=1e+6 loops=1)",
+      "                    -> Nested loop inner join  (cost=4.75 rows=10) (actual time=0.0482..0.139 rows=10 loops=1)",
+      "                        -> Covering index scan on ta using uq_tacct_user  (cost=1.25 rows=10) (actual time=0.04..0.0806 rows=10 loops=1)",
+      "                        -> Single-row index lookup on u using PRIMARY (user_id=ta.user_id)  (cost=0.26 rows=1) (actual time=0.00502..0.00505 rows=1 loops=10)",
+      "                    -> Index lookup on o using idx_orders_account (account_id=ta.account_id)  (cost=6701 rows=110804) (actual time=4.36..96.7 rows=100003 loops=10)",
+      "                -> Single-row index lookup on s using PRIMARY (stock_id=o.stock_id)  (cost=0.25 rows=1) (actual time=432e-6..453e-6 rows=1 loops=1e+6)",
+      "            -> Single-row index lookup on <subquery2> using <auto_distinct_key> (order_id=o.order_id)  (cost=200969..200969 rows=1) (actual time=0.00133..0.00133 rows=1 loops=1e+6)",
+      "                -> Materialize with deduplication  (cost=200968..200968 rows=997875) (actual time=683..683 rows=1e+6 loops=1)",
+      "                    -> Filter: (trade.order_id is not null)  (cost=101181 rows=997875) (actual time=0.549..139 rows=1e+6 loops=1)",
+      "                        -> Covering index scan on trade using idx_trade_order  (cost=101181 rows=997875) (actual time=0.548..85.5 rows=1e+6 loops=1)"
+    ],
+    "report: vwap": [
+      "-> Sort: shares_traded DESC  (actual time=3105..3105 rows=10 loops=1)",
+      "    -> Table scan on <temporary>  (actual time=3105..3105 rows=10 loops=1)",
+      "        -> Aggregate using temporary table  (actual time=3105..3105 rows=10 loops=1)",
+      "            -> Nested loop inner join  (cost=1.15e+6 rows=997875) (actual time=0.544..2562 rows=1e+6 loops=1)",
+      "                -> Nested loop inner join  (cost=800719 rows=997875) (actual time=0.541..1909 rows=1e+6 loops=1)",
+      "                    -> Nested loop inner join  (cost=451463 rows=997875) (actual time=0.538..1268 rows=1e+6 loops=1)",
+      "                        -> Table scan on t  (cost=102207 rows=997875) (actual time=0.529..213 rows=1e+6 loops=1)",
+      "                        -> Single-row index lookup on o using PRIMARY (order_id=t.order_id)  (cost=0.25 rows=1) (actual time=913e-6..935e-6 rows=1 loops=1e+6)",
+      "                    -> Single-row index lookup on ta using PRIMARY (account_id=o.account_id)  (cost=0.25 rows=1) (actual time=498e-6..521e-6 rows=1 loops=1e+6)",
+      "                -> Single-row index lookup on u using PRIMARY (user_id=ta.user_id)  (cost=0.25 rows=1) (actual time=501e-6..526e-6 rows=1 loops=1e+6)"
+    ],
+    "report: trade-journal": [
+      "-> Limit: 40 row(s)  (cost=1.5e+6 rows=40) (actual time=377..377 rows=40 loops=1)",
+      "    -> Nested loop inner join  (cost=1.5e+6 rows=997875) (actual time=377..377 rows=40 loops=1)",
+      "        -> Nested loop inner join  (cost=1.15e+6 rows=997875) (actual time=376..377 rows=40 loops=1)",
+      "            -> Nested loop inner join  (cost=798981 rows=997875) (actual time=376..377 rows=40 loops=1)",
+      "                -> Nested loop inner join  (cost=449725 rows=997875) (actual time=376..377 rows=40 loops=1)",
+      "                    -> Sort: t.executed_at DESC  (cost=100468 rows=997875) (actual time=376..376 rows=40 loops=1)",
+      "                        -> Table scan on t  (cost=100468 rows=997875) (actual time=0.38..121 rows=1e+6 loops=1)",
+      "                    -> Single-row index lookup on o using PRIMARY (order_id=t.order_id)  (cost=0.25 rows=1) (actual time=0.00143..0.00144 rows=1 loops=40)",
+      "                -> Single-row index lookup on ta using PRIMARY (account_id=o.account_id)  (cost=0.25 rows=1) (actual time=540e-6..557e-6 rows=1 loops=40)",
+      "            -> Single-row index lookup on u using PRIMARY (user_id=ta.user_id)  (cost=0.25 rows=1) (actual time=547e-6..565e-6 rows=1 loops=40)",
+      "        -> Single-row index lookup on s using PRIMARY (stock_id=o.stock_id)  (cost=0.25 rows=1) (actual time=509e-6..528e-6 rows=1 loops=40)"
+    ],
+    "report: turnover": [
+      "-> Sort: gross_turnover DESC  (actual time=3315..3315 rows=10 loops=1)",
+      "    -> Table scan on <temporary>  (actual time=3315..3315 rows=10 loops=1)",
+      "        -> Aggregate using temporary table  (actual time=3315..3315 rows=10 loops=1)",
+      "            -> Nested loop inner join  (cost=499557 rows=1.11e+6) (actual time=0.67..2650 rows=1e+6 loops=1)",
+      "                -> Nested loop inner join  (cost=111744 rows=1.11e+6) (actual time=0.643..233 rows=1e+6 loops=1)",
+      "                    -> Nested loop inner join  (cost=4.75 rows=10) (actual time=0.0218..0.137 rows=10 loops=1)",
+      "                        -> Covering index scan on ta using uq_tacct_user  (cost=1.25 rows=10) (actual time=0.0153..0.0433 rows=10 loops=1)",
+      "                        -> Single-row index lookup on u using PRIMARY (user_id=ta.user_id)  (cost=0.26 rows=1) (actual time=0.00739..0.00783 rows=1 loops=10)",
+      "                    -> Covering index lookup on o using idx_orders_account (account_id=ta.account_id)  (cost=1202 rows=110804) (actual time=0.752..17.8 rows=100003 loops=10)",
+      "                -> Index lookup on t using idx_trade_order (order_id=o.order_id)  (cost=0.25 rows=1) (actual time=0.00196..0.00224 rows=1 loops=1e+6)"
+    ]
+  }
+}
