@@ -1,7 +1,7 @@
 # MarginDesk
 
 **[Try the live demo](https://margindesk.onrender.com)**: no password, sample data that resets
-every hour. It is normally awake, but may take about a minute after a restart.
+every hour. The first page can take about a minute if the demo was asleep or has just restarted.
 
 [![The MarginDesk dashboard: firm-wide funds, an order ticket and the largest positions](docs/images/dashboard.png)](https://margindesk.onrender.com)
 
