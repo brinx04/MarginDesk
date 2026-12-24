@@ -50,7 +50,13 @@
             <td class="num">{{ o.price|inr }}</td>
             <td class="num">₹{{ o.order_value|inr0 }}</td>
             <td class="num">{{ o.filled_qty }}/{{ o.qty }}</td>
-            <td>{{ status_tag(o.status) }}</td>
+            <td>{{ status_tag(o.status) }}
+              {% if o.status == 'PENDING' %}
+              <form method="post" action="{{ url_for('orders.cancel', order_id=o.order_id) }}">
+                <button class="btn btn-quiet btn-sm" type="submit">Cancel</button>
+              </form>
+              {% endif %}
+            </td>
             <td class="num cell-sub">{{ o.placed_at|dt_short }}</td>
           </tr>
           {% endfor %}

@@ -124,6 +124,13 @@ def built_database():
     conn = mysql.connector.connect(**SERVER, autocommit=True)
     init_db.build(conn, DB_NAME, drop=True, log=lambda *_: None)
     conn.close()
+    yield
+    # Whatever the tests did, every account must still reconcile.
+    import check_accounts
+    conn = mysql.connector.connect(**SERVER, database=DB_NAME)
+    result = check_accounts.check(conn)
+    conn.close()
+    assert not any(result.values()), result
 
 
 @pytest.fixture

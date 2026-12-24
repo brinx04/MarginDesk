@@ -10,6 +10,7 @@ DROP VIEW IF EXISTS v_portfolio;
 DROP VIEW IF EXISTS v_order_blotter;
 DROP VIEW IF EXISTS v_sector_exposure;
 DROP VIEW IF EXISTS v_open_margin_calls;
+DROP VIEW IF EXISTS v_reconciliation;
 
 -- One row per trading account with its owner, ledger and book summary.
 CREATE VIEW v_account_overview AS
@@ -21,6 +22,7 @@ SELECT ta.account_id,
        l.cash_bal,
        l.margin_used,
        l.avail_margin,
+       l.realized_pnl,
        COALESCE(b.market_value, 0)                   AS market_value,
        COALESCE(b.unrealized_pnl, 0)                 AS unrealized_pnl,
        COALESCE(b.open_positions, 0)                 AS open_positions
@@ -30,7 +32,7 @@ JOIN ledger_account l  ON l.account_id = ta.account_id
 LEFT JOIN (
     SELECT p.account_id,
            SUM(p.net_qty * s.current_price)                     AS market_value,
-           SUM((s.current_price - p.avg_price) * p.net_qty)     AS unrealized_pnl,
+           SUM(p.net_qty * s.current_price - p.cost_basis)      AS unrealized_pnl,
            COUNT(*)                                             AS open_positions
     FROM position p
     JOIN stock s ON s.stock_id = p.stock_id
@@ -48,12 +50,13 @@ SELECT p.position_id,
        s.company_name,
        s.sector,
        p.net_qty,
-       p.avg_price,
+       ROUND(p.cost_basis / p.net_qty, 2)                  AS avg_price,
        s.current_price,
-       ROUND(p.net_qty * p.avg_price, 2)                   AS invested_value,
+       p.cost_basis                                        AS invested_value,
        ROUND(p.net_qty * s.current_price, 2)               AS market_value,
-       ROUND((s.current_price - p.avg_price) * p.net_qty, 2) AS unrealized_pnl,
-       ROUND((s.current_price - p.avg_price) / p.avg_price * 100, 2) AS pnl_pct
+       p.net_qty * s.current_price - p.cost_basis          AS unrealized_pnl,
+       ROUND((p.net_qty * s.current_price - p.cost_basis)
+             / NULLIF(p.cost_basis, 0) * 100, 2)           AS pnl_pct
 FROM position p
 JOIN stock s           ON s.stock_id = p.stock_id
 JOIN trading_account ta ON ta.account_id = p.account_id
@@ -73,19 +76,12 @@ SELECT o.order_id,
        ROUND(o.qty * o.price, 2)                AS order_value,
        o.status,
        o.placed_at,
-       COALESCE(f.filled_qty, 0)                AS filled_qty,
-       f.last_fill_at
+       o.filled_qty,
+       o.last_fill_at
 FROM orders o
 JOIN stock s            ON s.stock_id = o.stock_id
 JOIN trading_account ta ON ta.account_id = o.account_id
-JOIN user u             ON u.user_id = ta.user_id
-LEFT JOIN (
-    SELECT order_id,
-           SUM(qty)          AS filled_qty,
-           MAX(executed_at)  AS last_fill_at
-    FROM trade
-    GROUP BY order_id
-) f ON f.order_id = o.order_id;
+JOIN user u             ON u.user_id = ta.user_id;
 
 -- Where the firm's client money is concentrated, by sector.
 CREATE VIEW v_sector_exposure AS
@@ -116,3 +112,35 @@ JOIN trading_account ta ON ta.account_id = mc.account_id
 JOIN user u             ON u.user_id = ta.user_id
 JOIN ledger_account l   ON l.account_id = mc.account_id
 WHERE mc.status = 'OPEN';
+
+-- Each ledger figure next to the same figure rebuilt from other tables. Every
+-- difference must be zero. scripts/check_accounts.py goes further and replays
+-- the trades themselves.
+CREATE VIEW v_reconciliation AS
+SELECT l.account_id,
+       u.name                                        AS client_name,
+       l.cash_bal,
+       COALESCE(j.cash, 0)                           AS journal_cash,
+       l.cash_bal - COALESCE(j.cash, 0)              AS cash_diff,
+       l.realized_pnl,
+       COALESCE(j.pnl, 0)                            AS journal_pnl,
+       l.realized_pnl - COALESCE(j.pnl, 0)           AS pnl_diff,
+       l.margin_used,
+       COALESCE(p.cost, 0)                           AS position_cost,
+       l.margin_used - COALESCE(p.cost, 0)           AS margin_diff
+FROM ledger_account l
+JOIN trading_account ta ON ta.account_id = l.account_id
+JOIN user u             ON u.user_id = ta.user_id
+LEFT JOIN (
+    SELECT account_id,
+           SUM(IF(txn_type IN ('DEPOSIT','REALISED_PROFIT'), amount, -amount)) AS cash,
+           SUM(CASE txn_type WHEN 'REALISED_PROFIT' THEN amount
+                             WHEN 'REALISED_LOSS'   THEN -amount ELSE 0 END)   AS pnl
+    FROM cash_transaction
+    GROUP BY account_id
+) j ON j.account_id = l.account_id
+LEFT JOIN (
+    SELECT account_id, SUM(cost_basis) AS cost
+    FROM position
+    GROUP BY account_id
+) p ON p.account_id = l.account_id;

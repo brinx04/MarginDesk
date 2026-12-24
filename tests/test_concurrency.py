@@ -1,5 +1,6 @@
 """Real sessions racing each other on real locks."""
 
+import random
 import threading
 import time
 
@@ -36,7 +37,6 @@ def test_concurrent_deposits_are_all_kept(db, session):
     assert db.ledger(account)["cash_bal"] == 2000
 
 
-@bug("new", "the settlement trigger reads the ledger without a lock")
 def test_direct_inserts_cannot_overspend(db, session):
     """Two sessions skip sp_place_order; each buys 60% of the account."""
     account, stocks = db.client(100000), [db.stock(100), db.stock(100)]
@@ -80,3 +80,35 @@ def test_the_margin_scan_and_an_order_cannot_deadlock(db, session):
         order.conn.rollback()
     thread.join(30)
     assert (order_error, scan_error) == (None, [])
+
+
+def test_random_concurrent_trading_always_reconciles(db, session):
+    """8 sessions fight over 3 accounts while prices move; then replay everything."""
+    import check_accounts
+    accounts = [db.client(20000) for _ in range(3)]
+    stocks = [db.stock(price) for price in (50, 75, 130)]
+    outcomes = []
+
+    def trader(s, seed):
+        rng = random.Random(seed)
+        for _ in range(60):
+            account, stock = rng.choice(accounts), rng.choice(stocks)
+            action = rng.choice(("BUY", "BUY", "SELL", "SELL", "price", "cash"))
+            try:
+                if action == "price":
+                    s.set_price(stock, rng.randint(2000, 20000) / 100)
+                elif action == "cash":
+                    s.call(rng.choice(("sp_cash_deposit", "sp_cash_withdraw")), account, 50.25)
+                else:
+                    s.place(account, stock, action, rng.randint(1, 40))
+                outcomes.append("ok")
+            except Error as exc:
+                outcomes.append(exc.errno)
+
+    sessions = [session(autocommit=True) for _ in range(8)]
+    results = in_parallel([lambda s=s, i=i: trader(s, i) for i, s in enumerate(sessions)])
+    assert results == [None] * 8
+    assert set(outcomes) <= {"ok", 1644}  # only business refusals, no database errors
+    assert outcomes.count("ok") > 200
+    broken = {k: v for k, v in check_accounts.check(db.conn).items() if v}
+    assert broken == {}

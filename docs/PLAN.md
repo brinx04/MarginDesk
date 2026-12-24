@@ -11,10 +11,10 @@ the tests.
 
 | # | Topic | Status |
 |---|-------|--------|
-| 1 | Tests, CI, load scripts, baseline on the unchanged code | done |
+| 1 | Tests, CI, load scripts | done; baseline of the unchanged code still to be measured on a quiet machine |
 | 2 | Lab isolation (moved ahead of accounting: the lab writes the columns that accounting locks down) | done |
-| 3 | Accounting: exact cost, realised P&L, fill checks, append-only journal | next |
-| 4 | Leverage and liquidation | |
+| 3 | Accounting: exact cost, realised P&L, fill checks, append-only journal | done |
+| 4 | Leverage and liquidation | next |
 | 5 | Concurrency: one lock order, account-by-account scans, safe retries, pool | |
 | 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | |
 | 7 | Docker | |
@@ -33,9 +33,9 @@ the tests.
 
 | | Finding | Verdict and evidence | Fixed in |
 |---|---|---|---|
-| A1 | A loss blocks margin forever | Confirmed. Buy 100 at 100, sell at 50: cash 10,000, margin used 5,000, no positions. | |
-| A2 | Profit disappears | Confirmed. Sell at 200 instead: cash is still 10,000 and nothing records the profit. | |
-| A3 | Docs say realised P&L flows back | Confirmed. The design doc also cites seed consistency checks that do not exist; seeded accounts 101 and 104 are off by 307.50 and 216.00. | |
+| A1 | A loss blocks margin forever | Confirmed. Buy 100 at 100, sell at 50: cash 10,000, margin used 5,000, no positions. | 3 |
+| A2 | Profit disappears | Confirmed. Sell at 200 instead: cash is still 10,000 and nothing records the profit. | 3 |
+| A3 | Docs say realised P&L flows back | Confirmed. The design doc also cites seed consistency checks that do not exist; seeded accounts 101 and 104 are off by 307.50 and 216.00. | 3 |
 | A4 | "Margin" is 1x | Confirmed. An account that borrowed nothing gets a margin call. | |
 | A5 | Liquidation sells nothing | Confirmed. The account is suspended with its shares, cannot sell them, and is called again by the next scan. | |
 | B1 | Deadlocks under load | Confirmed, with a narrower cause: only the margin scan. It locks positions then ledgers; orders lock ledgers then positions. | |
@@ -45,20 +45,20 @@ the tests.
 | C1 | No login, no CSRF, open redirect | Confirmed. | |
 | C2 | Runs as root with debug on | Confirmed in `.env.example`. | |
 | C3 | No tests, CI or Docker | Confirmed. | tests and CI: 1 |
-| C4 | README says fills are at the limit price | Confirmed. Orders fill at the live price. | |
+| C4 | README says fills are at the limit price | Confirmed. Orders fill at the live price. | 3 |
 
 ## Findings from this audit
 
 | Finding | Evidence | Fixed in |
 |---|---|---|
-| Direct inserts can overspend | Two sessions each bought 60,000 on a 100,000 account; the settlement trigger reads the ledger without a lock. | |
-| Fills are not checked against orders | An order for 1 share took two fills of 500, and a cancelled order can fill. | |
-| A client with no cash breaks `/risk` for everyone | 500 error: utilisation is NULL. | |
+| Direct inserts can overspend | Two sessions each bought 60,000 on a 100,000 account; the settlement trigger reads the ledger without a lock. | 3 |
+| Fills are not checked against orders | An order for 1 share took two fills of 500, and a cancelled order can fill. | 3 |
+| A client with no cash breaks `/risk` for everyone | 500 error: utilisation is NULL. | 3 |
 | The connection pool fails instead of waiting | 46 of 60 dashboard requests failed with 20 parallel clients. | |
-| Average cost is rounded | Margin drifts from cost: 251.02 against 251.00. | |
+| Average cost is rounded | Margin drifts from cost: 251.02 against 251.00. | 3 |
 | `init_db.py` ignored `DB_NAME` and wiped data without `--drop` | The SQL files name the database themselves. | 1 |
-| Audit gaps | Rejected orders leave no record, `audit_log` rows can be edited, pending orders cannot be cancelled. | |
-| Suspended accounts can withdraw | | |
+| Audit gaps | Rejected orders leave no record, `audit_log` rows can be edited, pending orders cannot be cancelled. | 3 |
+| Suspended accounts can withdraw | | 3 |
 | Slow at 1 million orders | The blotter view totals every trade before showing 200 rows; `placed_at` has no index. | |
 | Unpinned, vulnerable dependency range | `requirements.txt` allowed connector versions before 9.1.0 (PYSEC-2026-1685). | 1 |
 | Smaller | Money parsed as `float`; database errors shown to users; seed phone numbers could be real. | |
