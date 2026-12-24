@@ -12,8 +12,8 @@ the tests.
 | # | Topic | Status |
 |---|-------|--------|
 | 1 | Tests, CI, load scripts, baseline on the unchanged code | done |
-| 2 | Lab isolation (moved ahead of accounting: the lab writes the columns that accounting locks down) | next |
-| 3 | Accounting: exact cost, realised P&L, fill checks, append-only journal | |
+| 2 | Lab isolation (moved ahead of accounting: the lab writes the columns that accounting locks down) | done |
+| 3 | Accounting: exact cost, realised P&L, fill checks, append-only journal | next |
 | 4 | Leverage and liquidation | |
 | 5 | Concurrency: one lock order, account-by-account scans, safe retries, pool | |
 | 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | |
@@ -39,9 +39,9 @@ the tests.
 | A4 | "Margin" is 1x | Confirmed. An account that borrowed nothing gets a margin call. | |
 | A5 | Liquidation sells nothing | Confirmed. The account is suspended with its shares, cannot sell them, and is called again by the next scan. | |
 | B1 | Deadlocks under load | Confirmed, with a narrower cause: only the margin scan. It locks positions then ledgers; orders lock ledgers then positions. | |
-| B2 | The lab can overwrite real changes | Confirmed. A deposit made during demo B2 vanished from the ledger but stayed in the journal. | |
-| B3 | Lab results are shared by all visitors | Confirmed. | |
-| B4 | Savepoint demo uses one session, not two | Confirmed. Only B1 to B3 use two sessions. | |
+| B2 | The lab can overwrite real changes | Confirmed. A deposit made during demo B2 vanished from the ledger but stayed in the journal. | 2 |
+| B3 | Lab results are shared by all visitors | Confirmed. | 2 |
+| B4 | Savepoint demo uses one session, not two | Confirmed. Only B1 to B3 use two sessions. | docs: 2 |
 | C1 | No login, no CSRF, open redirect | Confirmed. | |
 | C2 | Runs as root with debug on | Confirmed in `.env.example`. | |
 | C3 | No tests, CI or Docker | Confirmed. | tests and CI: 1 |

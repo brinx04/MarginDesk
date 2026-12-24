@@ -5,6 +5,7 @@
 -- trg_order_validate      BEFORE INSERT ON orders   (pre-trade risk checks)
 -- trg_trade_settle        AFTER  INSERT ON trade    (position + ledger settlement)
 -- trg_stock_price_history AFTER  UPDATE ON stock    (price journal)
+-- trg_lab_block_margin    AFTER  INSERT ON lab_trade (transaction lab only)
 -- ---------------------------------------------------------------------------
 
 USE margin_trading_db;
@@ -12,6 +13,7 @@ USE margin_trading_db;
 DROP TRIGGER IF EXISTS trg_order_validate;
 DROP TRIGGER IF EXISTS trg_trade_settle;
 DROP TRIGGER IF EXISTS trg_stock_price_history;
+DROP TRIGGER IF EXISTS trg_lab_block_margin;
 
 DELIMITER $$
 
@@ -155,5 +157,18 @@ BEGIN
         VALUES (NEW.stock_id, NEW.current_price);
     END IF;
 END$$
+
+-- ---------------------------------------------------------------------------
+-- 4) Lab only: a fill blocks margin on the run's own ledger, so demo A1 can
+--    show a trigger committing with the transaction that fired it.
+-- ---------------------------------------------------------------------------
+CREATE TRIGGER trg_lab_block_margin
+AFTER INSERT ON lab_trade
+FOR EACH ROW
+    UPDATE lab_ledger l
+    JOIN lab_order o ON o.run_id = l.run_id
+    SET l.margin_used  = l.margin_used  + NEW.qty * NEW.price,
+        l.avail_margin = l.avail_margin - NEW.qty * NEW.price
+    WHERE o.order_id = NEW.order_id$$
 
 DELIMITER ;

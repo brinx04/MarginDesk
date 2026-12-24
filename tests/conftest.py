@@ -13,6 +13,7 @@ from pathlib import Path
 
 import mysql.connector
 import pytest
+from mysql.connector import Error  # noqa: F401  (shared by the tests)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
@@ -107,6 +108,11 @@ class Database:
     def qty(self, account, stock):
         return self.value("SELECT net_qty FROM position "
                           "WHERE account_id = %s AND stock_id = %s", (account, stock)) or 0
+
+    def fingerprint(self):
+        """Checksums of every table that holds real money or real orders."""
+        return self.run("CHECKSUM TABLE ledger_account, position, orders, trade, "
+                        "cash_transaction, margin_call, audit_log")
 
     def close(self):
         self.conn.close()
