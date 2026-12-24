@@ -84,12 +84,12 @@
           <tbody>
             {% for l in leverage %}
             <tr>
-              <td>
+              <td style="white-space:nowrap">
                 <div class="cell-main">{{ l.client_name }}</div>
                 <div class="cell-sub"><a href="{{ url_for('clients.statement', account_id=l.account_id) }}">account {{ l.account_id }}</a></div>
               </td>
               <td>{{ status_tag(l.status) }}</td>
-              <td class="num {{ 'loss' if l.equity < l.maintenance_req }}">₹{{ l.equity|inr0 }}</td>
+              <td class="num {{ 'loss' if l.equity < l.maintenance_req }}">{{ l.equity|rupees(0) }}</td>
               <td class="num">₹{{ l.loan|inr0 }}</td>
               <td class="num">₹{{ l.maintenance_req|inr0 }}</td>
               <td class="num">{{ l.leverage ~ "×" if l.leverage is not none else "—" }}</td>
@@ -126,7 +126,7 @@
               {% for s in shocked %}
               <tr>
                 <td>{{ s.client_name }} <span class="cell-sub">· {{ s.account_id }}</span></td>
-                <td class="num loss">₹{{ s.equity_after|inr0 }}</td>
+                <td class="num loss">{{ s.equity_after|rupees(0) }}</td>
                 <td class="num">₹{{ s.requirement_after|inr0 }}</td>
                 <td class="num {{ 'loss' if s.firm_loss }}">₹{{ s.firm_loss|inr0 }}</td>
               </tr>
