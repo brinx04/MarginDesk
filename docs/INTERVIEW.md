@@ -37,7 +37,13 @@ is left, and only errors where MySQL has rolled back.
 account by inserting directly, because the trigger read the ledger without a lock.
 Now the triggers lock too, so the procedures are not the only safe path.
 
-**4. Measurements that lied.** The first load tests varied 20-fold between identical runs.
+**4. A bug that 250,000 operations missed.** The randomised test failed once in CI with a NULL
+stock. A client with an open margin call had sold everything at a loss before the desk
+liquidated, so there was nothing to sell. The big load test had passed because its prices
+never pushed anyone into debt. Now there are direct tests for the case, and the load test
+includes crashes. A test only covers the states it reaches.
+
+**5. Measurements that lied.** The first load tests varied 20-fold between identical runs.
 The client was on Windows and every call crossed into Docker's virtual machine. Those
 numbers were thrown away and the client moved next to the database.
 
