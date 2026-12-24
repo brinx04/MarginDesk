@@ -33,6 +33,12 @@ def inr0(value):
     return inr(value, decimals=0)
 
 
+def rupees(value, decimals=2):
+    """inr() with the currency sign after any minus: -₹1,234.00"""
+    text = inr(value, decimals)
+    return f"-₹{text[1:]}" if text.startswith("-") else f"₹{text}"
+
+
 def signed(value, decimals=2):
     """Like inr() but with an explicit + on gains."""
     if value is None:
@@ -60,6 +66,7 @@ def pct(value, decimals=2):
 def register(app):
     app.jinja_env.filters["inr"] = inr
     app.jinja_env.filters["inr0"] = inr0
+    app.jinja_env.filters["rupees"] = rupees
     app.jinja_env.filters["signed"] = signed
     app.jinja_env.filters["dt_short"] = dt_short
     app.jinja_env.filters["pct"] = pct

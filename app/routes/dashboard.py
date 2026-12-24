@@ -14,7 +14,7 @@ def index():
         SELECT SUM(cash_bal)       AS total_cash,
                SUM(margin_used)    AS total_used,
                SUM(free_margin)    AS total_avail,
-               SUM(realized_pnl)   AS total_realized
+               COALESCE(SUM(realized_pnl), 0) AS total_realized
         FROM v_account_overview
     """)
     book = db.query_one("""

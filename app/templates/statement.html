@@ -3,7 +3,7 @@
 {% block title %}Account {{ a.account_id }} · MarginDesk{% endblock %}
 
 {% macro line(name, value, why) %}
-<tr><td class="cell-main">{{ name }}</td><td class="num">₹{{ value|inr }}</td>
+<tr><td class="cell-main">{{ name }}</td><td class="num">{{ value|rupees }}</td>
   <td class="cell-sub" style="text-align:left">{{ why }}</td></tr>
 {% endmacro %}
 
