@@ -1,5 +1,10 @@
 # MarginDesk
 
+**[Try the live demo](https://margindesk.onrender.com)**: no password, sample data that resets
+every hour. It sleeps when idle, so the first page can take about a minute.
+
+[![The MarginDesk dashboard: firm-wide funds, an order ticket and the largest positions](docs/images/dashboard.png)](https://margindesk.onrender.com)
+
 [![CI](https://github.com/brinx04/MarginDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/brinx04/MarginDesk/actions/workflows/ci.yml)
 
 The back office of a simulated margin broker, built around MySQL 8.4. Clients put up
