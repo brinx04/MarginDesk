@@ -30,10 +30,15 @@ It is for sample data only.
    python scripts/smoke_test.py https://your-service.onrender.com
    ```
 
-**The free demo sleeps.** After 15 minutes without a visitor Render stops it, and the next
-visitor waits about a minute while it wakes. It wakes with fresh sample data; while it is
-awake, the data also resets every hour. Render may restart it at any time, and allows
-750 running hours a month.
+**The first page can take about a minute if the demo was asleep or has just restarted.**
+Render stops a free service after 15 minutes without a visitor, and may restart it at any time.
+It then starts with fresh sample data, which also resets every hour. An uptime monitor on
+`/health` sends an alert when the demo is down. It can also keep the demo awake, but only if
+its requests arrive less than 15 minutes apart. To check, wait 20 minutes and open `/robots.txt`:
+Render answers it with `Disallow: /` while the demo sleeps, without waking it.
+
+Staying awake all month takes up to 744 of the 750 free hours a month, so run no other free service in
+the same Render workspace: when the hours run out, Render suspends them all until next month.
 
 Render passes requests through Cloudflare and its own proxies. The container therefore takes the
 visitor's address for rate limits from `CF-Connecting-IP`, not from `X-Forwarded-For`.

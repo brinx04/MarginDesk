@@ -11,7 +11,9 @@ every start.
 
 **Trade-offs**
 
-- It sleeps after 15 minutes without visitors and takes about a minute to wake.
+- The first page can take about a minute if the demo was asleep or has just restarted.
+  Render stops it after 15 minutes without visitors. Keeping it awake
+  with an uptime monitor would use nearly all of the free hours.
 - Two programs in one container is not how to run real data: nothing is kept, and both
   stop together. `compose.yml` remains the proper setup, with MySQL on its own network.
 - Ubuntu's MySQL package is 8.0, while `compose.yml` uses 8.4. The tests pass on both.
