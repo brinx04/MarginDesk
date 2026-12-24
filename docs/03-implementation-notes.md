@@ -21,27 +21,23 @@ Status and side columns are ENUMs (`'BUY','SELL'`, `'OPEN','RESOLVED',
 'LIQUIDATED'`, …), which documents the domain in the schema itself and
 rejects typos at insert time. Financial columns carry *named* CHECK
 constraints so that error messages read
-`Check constraint 'chk_ledger_avail' is violated` rather than a number.
+`Check constraint 'chk_orders_price' is violated` rather than a number.
 
-## The settlement trigger's weighted average
+## Average cost without rounding drift
 
-`trg_trade_settle` upserts positions with `INSERT ... ON DUPLICATE KEY
-UPDATE`, leaning on the `UNIQUE (account_id, stock_id)` key. One subtlety:
-MySQL evaluates the UPDATE assignments left to right, so `avg_price` must be
-recomputed *before* `net_qty` is overwritten:
+`trg_trade_settle` keeps the exact cost of a position. Storing an average rounded
+to two decimals loses money slowly: 25 shares bought for 251.02 became 25 x 10.04
+= 251.00. A partial sale removes
 
 ```sql
-ON DUPLICATE KEY UPDATE
-    avg_price = ROUND((avg_price * net_qty + NEW.price * NEW.qty)
-                      / (net_qty + NEW.qty), 2),
-    net_qty   = net_qty + NEW.qty;
+ROUND(CAST(v_cost AS DECIMAL(27,12)) * NEW.qty / v_held, 2)
 ```
 
-Swap the two lines and every average is silently wrong. The ledger update
-reads current values into locals first and writes once, for the same reason.
+MySQL keeps only four extra decimals in a division, so without the cast the value
+would be rounded twice (once to six decimals, once to two) and could be a cent off
+from the true half-up result.
 
-A position sold to zero is **deleted**, not left at qty 0 — a lingering zero
-row would let the SELL validation pass against nothing.
+A position sold to zero is deleted, and its last sale removes all remaining cost.
 
 ## Why the seed replays trades instead of inserting positions
 
@@ -49,8 +45,8 @@ row would let the SELL validation pass against nothing.
 clients, cash and stocks, then replays 25 orders + fills *through the real
 triggers*. Consequences:
 
-- the starting book cannot be internally inconsistent — the same code path
-  that handles live orders produced it;
+- the starting book is built by the same code path that handles live orders, and
+  the tests check that it reconciles;
 - re-running the seed re-derives everything;
 - the file doubles as a demonstration that the triggers work.
 
@@ -68,7 +64,7 @@ lock ledger row (SELECT ... FOR UPDATE)     -- serialises per-account writes
 read stock.current_price (FOR SHARE)         -- execution price; client never picks it
 insert order                                 -- validation trigger can SIGNAL
 insert trade                                 -- settlement trigger fires
-mark order EXECUTED, write audit row
+write audit row                             
 COMMIT                                       -- or EXIT HANDLER → ROLLBACK + RESIGNAL
 ```
 

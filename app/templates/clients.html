@@ -50,7 +50,7 @@
             </div>
             <div class="field">
               <label>Opening deposit ₹</label>
-              <input name="deposit" type="number" min="0" step="1000" value="100000"/>
+              <input name="deposit" type="number" min="0" step="0.01" value="100000"/>
             </div>
           </div>
           <button class="btn btn-block" type="submit">Open account</button>
@@ -83,7 +83,7 @@
             </div>
             <div class="field">
               <label>Amount ₹</label>
-              <input name="amount" type="number" min="1" step="500" required/>
+              <input name="amount" type="number" min="0.01" step="0.01" required/>
             </div>
           </div>
           <button class="btn btn-quiet btn-block" type="submit">Post entry</button>
@@ -139,7 +139,7 @@
         {% if journal %}
         <table class="grid">
           <thead>
-            <tr><th>#</th><th>Client</th><th>Type</th><th>Amount</th><th>Note</th><th>When</th></tr>
+            <tr><th>#</th><th>Client</th><th>Type</th><th>Amount</th><th>Balance</th><th>Note</th><th>When</th></tr>
           </thead>
           <tbody>
             {% for j in journal %}
@@ -147,9 +147,10 @@
               <td class="num cell-sub">{{ j.txn_id }}</td>
               <td>{{ j.client_name }} <span class="cell-sub">· {{ j.account_id }}</span></td>
               <td>
-                <span class="tag {{ 'tag-buy' if j.txn_type == 'DEPOSIT' else 'tag-sell' }}">{{ j.txn_type }}</span>
+                <span class="tag {{ 'tag-buy' if j.txn_type in ('DEPOSIT', 'REALISED_PROFIT') else 'tag-sell' }}">{{ j.txn_type | replace('_', ' ') }}</span>
               </td>
               <td class="num">₹{{ j.amount|inr }}</td>
+              <td class="num">₹{{ j.balance_after|inr }}</td>
               <td class="cell-sub" style="text-align:left">{{ j.note }}</td>
               <td class="num cell-sub">{{ j.created_at|dt_short }}</td>
             </tr>

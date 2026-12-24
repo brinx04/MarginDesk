@@ -33,6 +33,10 @@
       <div class="v {{ 'gain' if book.unrealized_pnl >= 0 else 'loss' }}">{{ book.unrealized_pnl|signed(0) }}</div>
     </div>
     <div class="stat">
+      <div class="k">Realised P&amp;L</div>
+      <div class="v {{ 'gain' if firm.total_realized >= 0 else 'loss' }}">{{ firm.total_realized|signed(0) }}</div>
+    </div>
+    <div class="stat">
       <div class="k">Open margin calls</div>
       <div class="v {{ 'loss' if open_calls else '' }}">{{ open_calls }}
         {% if open_calls %}<small><a href="{{ url_for('risk.desk') }}">→ risk desk</a></small>{% endif %}

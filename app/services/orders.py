@@ -39,6 +39,10 @@ def place(account_id, stock_id, side, qty):
     return result[4], result[5]  # OUT p_order_id, OUT p_price
 
 
+def cancel(order_id):
+    db.call_proc("sp_cancel_order", (order_id,))
+
+
 def stock_price(stock_id):
     row = db.query_one(
         "SELECT current_price FROM stock WHERE stock_id = %s", (stock_id,))

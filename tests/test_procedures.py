@@ -48,6 +48,25 @@ def test_place_order_rejects_an_unknown_stock(db):
         db.place(db.client(), 99999999, "BUY", 1)
 
 
+def test_a_rejected_order_is_recorded(db):
+    account, stock = db.client(1), db.stock(100)
+    with pytest.raises(Error, match="insufficient available margin"):
+        db.place(account, stock, "BUY", 1)
+    row = db.one("SELECT * FROM audit_log WHERE status = 'REJECTED' AND ref_id = %s", (account,))
+    assert "insufficient available margin" in row["message"]
+
+
+def test_cancel_only_works_on_a_pending_order(db):
+    account, stock = db.client(), db.stock()
+    order = db.run("INSERT INTO orders (account_id, stock_id, side, qty, price) "
+                   "VALUES (%s, %s, 'BUY', 1, 100)", (account, stock))
+    db.call("sp_cancel_order", order)
+    assert db.value("SELECT status FROM orders WHERE order_id = %s", (order,)) == "CANCELLED"
+    for refused in (order, db.place(account, stock, "BUY", 1), 99999999):
+        with pytest.raises(Error, match="Only a pending order"):
+            db.call("sp_cancel_order", refused)
+
+
 # ------------------------------------------------------------ sp_open_client
 
 def test_open_client_creates_all_four_records(db):
@@ -98,6 +117,14 @@ def test_blocked_margin_cannot_be_withdrawn(db):
     with pytest.raises(Error, match="exceeds free margin"):
         db.call("sp_cash_withdraw", account, 1000)
     assert db.ledger(account) == before
+
+
+def test_a_suspended_client_can_deposit_but_not_withdraw(db):
+    account = db.client(1000)
+    db.run("UPDATE trading_account SET status = 'SUSPENDED' WHERE account_id = %s", (account,))
+    db.call("sp_cash_deposit", account, 1)
+    with pytest.raises(Error, match="not active"):
+        db.call("sp_cash_withdraw", account, 1)
 
 
 # -------------------------------------------------------------- margin calls
