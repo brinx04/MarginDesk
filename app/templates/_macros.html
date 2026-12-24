@@ -24,6 +24,7 @@
   </div>
   <div class="panel-body">
     <form id="order-ticket" method="post" action="{{ url_for('orders.place') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
       <input type="hidden" name="side" value="BUY"/>
       <input type="hidden" name="next" value="{{ next_url }}"/>
       <input type="hidden" name="client_key" value="{{ request_id }}"/>
@@ -96,6 +97,7 @@
     <span class="panel-title">Market watch</span>
     {% if tick_action %}
     <form method="post" action="{{ url_for('dashboard.tick') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
       <button class="btn btn-quiet btn-sm" type="submit" title="Simulate one market tick">tick ↻</button>
     </form>
     {% endif %}

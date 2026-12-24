@@ -22,8 +22,8 @@ SERVER = {
 }
 # Read by app.config in this process and in every worker process.
 os.environ.update(
-    DB_HOST=SERVER["host"], DB_PORT=str(SERVER["port"]), DB_USER=SERVER["user"],
-    DB_PASSWORD=SERVER["password"], DB_NAME=DB_NAME, SECRET_KEY="load", FLASK_DEBUG="0")
+    DB_HOST=SERVER["host"], DB_PORT=str(SERVER["port"]), DB_USER="margindesk_load",
+    DB_PASSWORD="app-under-load", DB_NAME=DB_NAME, SECRET_KEY="load", FLASK_DEBUG="0")
 
 
 def connect(**extra):
@@ -35,6 +35,7 @@ def rebuild():
     import init_db
     conn = connect()
     init_db.build(conn, DB_NAME, drop=True, log=lambda *_: None)
+    init_db.create_app_user(conn, DB_NAME, os.environ["DB_USER"], os.environ["DB_PASSWORD"])
     conn.close()
     return connect(database=DB_NAME)
 

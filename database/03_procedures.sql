@@ -10,6 +10,8 @@
 -- sp_scan_margin_calls    raise calls where maintenance margin is breached
 -- sp_resolve_margin_call  close a call (resolve, or sell enough to cover it)
 -- sp_tick_prices          simulated market move
+-- sp_get_login            one sign-in record, so the application never needs to
+--                         read the table of password hashes
 --
 -- Every procedure that writes uses an EXIT HANDLER so a failure anywhere
 -- rolls the whole unit back and re-raises the original error (RESIGNAL).
@@ -32,6 +34,7 @@ DROP PROCEDURE IF EXISTS sp_cash_withdraw;
 DROP PROCEDURE IF EXISTS sp_scan_margin_calls;
 DROP PROCEDURE IF EXISTS sp_resolve_margin_call;
 DROP PROCEDURE IF EXISTS sp_tick_prices;
+DROP PROCEDURE IF EXISTS sp_get_login;
 
 DELIMITER $$
 
@@ -582,6 +585,17 @@ BEGIN
     VALUES ('MARKET', NULL, 'SUCCESS', 'Price tick applied');
 
     COMMIT;
+END$$
+
+CREATE PROCEDURE sp_get_login (
+    IN  p_username      VARCHAR(50),
+    OUT p_password_hash VARCHAR(255),
+    OUT p_role          VARCHAR(10)
+)
+BEGIN
+    SELECT password_hash, role INTO p_password_hash, p_role
+    FROM app_user
+    WHERE username = p_username;
 END$$
 
 DELIMITER ;

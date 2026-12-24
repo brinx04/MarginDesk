@@ -17,6 +17,7 @@
       <span class="panel-aside" style="display:flex; gap:8px; align-items:center">
         <span>sp_scan_margin_calls</span>
         <form method="post" action="{{ url_for('risk.scan') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
           <button class="btn btn-sm" type="submit">Run maintenance sweep</button>
         </form>
       </span>
@@ -47,11 +48,13 @@
             <td>
               <div style="display:flex; gap:6px; justify-content:flex-end">
                 <form method="post" action="{{ url_for('risk.close_call', call_id=c.call_id, action='resolve') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                   <button class="btn btn-quiet btn-sm" type="submit"
                           title="Closes only if the account is back above maintenance">Resolve</button>
                 </form>
                 <form method="post" action="{{ url_for('risk.close_call', call_id=c.call_id, action='liquidate') }}"
                       data-confirm="Liquidate call #{{ c.call_id }}? This sells shares at the market price until equity covers the initial margin again.">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                   <button class="btn btn-sell btn-sm" type="submit">Liquidate</button>
                 </form>
               </div>

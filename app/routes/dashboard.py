@@ -1,6 +1,8 @@
+import mysql.connector
 from flask import Blueprint, flash, redirect, render_template, url_for
 
 from app import db
+from app.errors import user_message
 from app.services import clients, market, orders, risk
 
 bp = Blueprint("dashboard", __name__)
@@ -11,9 +13,9 @@ def index():
     firm = db.query_one("""
         SELECT SUM(cash_bal)       AS total_cash,
                SUM(margin_used)    AS total_used,
-               SUM(avail_margin)   AS total_avail,
+               SUM(free_margin)    AS total_avail,
                SUM(realized_pnl)   AS total_realized
-        FROM ledger_account
+        FROM v_account_overview
     """)
     book = db.query_one("""
         SELECT COALESCE(SUM(market_value), 0)   AS market_value,
@@ -22,7 +24,7 @@ def index():
         FROM v_portfolio
     """)
     open_calls = db.query_one(
-        "SELECT COUNT(*) AS c FROM margin_call WHERE status = 'OPEN'")["c"]
+        "SELECT COUNT(*) AS c FROM v_open_margin_calls")["c"]
 
     return render_template(
         "dashboard.html",
@@ -40,6 +42,9 @@ def index():
 
 @bp.route("/market/tick", methods=["POST"])
 def tick():
-    market.tick()
-    flash("Market tick applied — prices moved.", "success")
+    try:
+        market.tick()
+        flash("Market tick applied — prices moved.", "success")
+    except mysql.connector.Error as exc:
+        flash(user_message(exc), "error")
     return redirect(url_for("dashboard.index"))
