@@ -1,4 +1,4 @@
-"""Bootstrap the margin_trading_db database.
+"""Bootstrap the MarginDesk database (DB_NAME, default margin_trading_db).
 
 Executes the files in database/ in order:
 
@@ -9,18 +9,23 @@ Handles DELIMITER blocks so the same .sql files also work unchanged in the
 MySQL CLI or Workbench. Connection settings come from .env (see .env.example).
 
 Usage:
-    python scripts/init_db.py            # (re)create schema + seed
-    python scripts/init_db.py --drop     # drop the database first
+    python scripts/init_db.py            # create schema + seed; refuses to
+                                         # touch a database that has tables
+    python scripts/init_db.py --drop     # drop the database first (deletes data)
     python scripts/init_db.py --no-seed  # schema/triggers/procs/views only
 """
 
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 
 import mysql.connector
 from dotenv import load_dotenv
+
+# The name written in the .sql files, which also run by hand in the mysql CLI.
+SCRIPT_DB_NAME = "margin_trading_db"
 
 ROOT = Path(__file__).resolve().parent.parent
 SQL_DIR = ROOT / "database"
@@ -74,16 +79,17 @@ def is_effective(statement):
     return False
 
 
-def run_file(cursor, path):
-    statements = [s for s in split_statements(path.read_text(encoding="utf-8"))
-                  if is_effective(s)]
+def run_file(cursor, path, db_name=SCRIPT_DB_NAME):
+    """Run one .sql file against db_name instead of the name in the script."""
+    text = re.sub(rf"\b{SCRIPT_DB_NAME}\b", db_name, path.read_text(encoding="utf-8"))
+    statements = [s for s in split_statements(text) if is_effective(s)]
     for statement in statements:
         try:
             cursor.execute(statement)
             if cursor.with_rows:
                 cursor.fetchall()
         except mysql.connector.Error as err:
-            first_line = next(l for l in statement.splitlines() if l.strip())
+            first_line = next(line for line in statement.splitlines() if line.strip())
             print(f"\n  FAILED in {path.name}")
             print(f"  statement: {first_line.strip()[:100]}")
             print(f"  error    : {err}")
@@ -91,10 +97,49 @@ def run_file(cursor, path):
     return len(statements)
 
 
+def count_in_schema(cursor, table, column, db_name):
+    cursor.execute(
+        f"SELECT COUNT(*) FROM information_schema.{table} WHERE {column} = %s",
+        (db_name,))
+    return cursor.fetchone()[0]
+
+
+class DatabaseNotEmpty(RuntimeError):
+    """Raised instead of silently destroying an existing database."""
+
+
+def build(conn, db_name, drop=False, seed=True, log=print):
+    """Create db_name from the .sql files over an open autocommit connection."""
+    if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", db_name):
+        raise ValueError(f"Unsafe database name: {db_name!r}")
+
+    cursor = conn.cursor()
+    try:
+        if drop:
+            log(f"Dropping database {db_name} ...")
+            cursor.execute(f"DROP DATABASE IF EXISTS {db_name}")
+        elif count_in_schema(cursor, "tables", "table_schema", db_name):
+            raise DatabaseNotEmpty(
+                f"Database {db_name} already has tables. Rebuilding deletes its data; "
+                "run again with --drop if that is what you want.")
+
+        for name in SQL_FILES if seed else SQL_FILES[:-1]:
+            count = run_file(cursor, SQL_DIR / name, db_name)
+            log(f"  {name:<22} {count:>3} statements  OK")
+
+        tables = count_in_schema(cursor, "tables", "table_schema", db_name)
+        routines = count_in_schema(cursor, "routines", "routine_schema", db_name)
+        triggers = count_in_schema(cursor, "triggers", "trigger_schema", db_name)
+        log(f"\nDone. {db_name}: {tables} tables/views, {routines} procedures, "
+            f"{triggers} triggers.")
+    finally:
+        cursor.close()
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Initialise margin_trading_db")
+    parser = argparse.ArgumentParser(description="Initialise the MarginDesk database")
     parser.add_argument("--drop", action="store_true",
-                        help="drop the existing database before rebuilding")
+                        help="drop the existing database before rebuilding (deletes data)")
     parser.add_argument("--no-seed", action="store_true",
                         help="skip 05_seed.sql")
     args = parser.parse_args()
@@ -108,7 +153,6 @@ def main():
         "password": os.getenv("DB_PASSWORD", ""),
         "autocommit": True,
     }
-    db_name = os.getenv("DB_NAME", "margin_trading_db")
 
     try:
         conn = mysql.connector.connect(**config)
@@ -117,36 +161,13 @@ def main():
         print("Check that the server is running and .env has the right credentials.")
         sys.exit(1)
 
-    cursor = conn.cursor()
-
-    if args.drop:
-        print(f"Dropping database {db_name} ...")
-        cursor.execute(f"DROP DATABASE IF EXISTS {db_name}")
-
-    files = SQL_FILES[:-1] if args.no_seed else SQL_FILES
-    for name in files:
-        path = SQL_DIR / name
-        count = run_file(cursor, path)
-        print(f"  {name:<22} {count:>3} statements  OK")
-
-    cursor.execute(f"USE {db_name}")
-    cursor.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = %s",
-                   (db_name,))
-    tables = cursor.fetchone()[0]
-    cursor.execute(
-        "SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = %s",
-        (db_name,))
-    routines = cursor.fetchone()[0]
-    cursor.execute(
-        "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = %s",
-        (db_name,))
-    triggers = cursor.fetchone()[0]
-
-    print(f"\nDone. {db_name}: {tables} tables/views, {routines} procedures, "
-          f"{triggers} triggers.")
-
-    cursor.close()
-    conn.close()
+    try:
+        build(conn, os.getenv("DB_NAME", SCRIPT_DB_NAME),
+              drop=args.drop, seed=not args.no_seed)
+    except (DatabaseNotEmpty, ValueError) as err:
+        sys.exit(str(err))
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":

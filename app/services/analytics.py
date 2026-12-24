@@ -159,7 +159,8 @@ QUERIES = [
         "sql": """
             SELECT ct.account_id, u.name AS client,
                    SUM(CASE WHEN ct.txn_type = 'DEPOSIT'    THEN ct.amount ELSE 0 END) AS deposits,
-                   SUM(CASE WHEN ct.txn_type = 'WITHDRAWAL' THEN ct.amount ELSE 0 END) AS withdrawals,
+                   SUM(CASE WHEN ct.txn_type = 'WITHDRAWAL' THEN ct.amount ELSE 0 END)
+                       AS withdrawals,
                    SUM(CASE WHEN ct.txn_type = 'DEPOSIT'    THEN ct.amount
                             ELSE -ct.amount END)                                       AS net_flow
             FROM cash_transaction ct
