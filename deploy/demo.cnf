@@ -1,0 +1,17 @@
+# MySQL inside a 512 MB container, reachable only from that container.
+[mysqld]
+datadir = /data/mysql
+socket = /run/mysqld/mysqld.sock
+pid-file = /run/mysqld/mysqld.pid
+log_error = stderr
+bind-address = 127.0.0.1
+mysqlx = OFF
+skip-log-bin
+performance_schema = OFF
+innodb_buffer_pool_size = 32M
+innodb_redo_log_capacity = 16M
+innodb_log_buffer_size = 2M
+key_buffer_size = 1M
+max_connections = 40
+table_open_cache = 200
+table_definition_cache = 400

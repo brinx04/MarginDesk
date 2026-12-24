@@ -1,0 +1,27 @@
+# MarginDesk and MySQL in one small container, for a free host with no database.
+# The sample data is baked in, so every start is a clean demo. Never use this for real data.
+FROM ubuntu:24.04
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mysql-server python3-venv \
+ && rm -rf /var/lib/apt/lists/* /var/lib/mysql
+
+WORKDIR /srv
+COPY requirements.txt .
+RUN python3 -m venv /venv && /venv/bin/pip install --no-cache-dir -r requirements.txt gunicorn==27.0.1
+
+COPY deploy/demo.cnf /etc/mysql/conf.d/zz-demo.cnf
+COPY deploy/demo-start.sh .
+COPY app app
+COPY database database
+COPY scripts scripts
+COPY run.py .
+
+# Building the database here keeps the start short on a slow free CPU.
+RUN install -d -o mysql -g mysql /data /run/mysqld && chmod 755 demo-start.sh
+USER mysql
+RUN HOME=/tmp ./demo-start.sh build
+
+EXPOSE 8000
+CMD ["./demo-start.sh"]

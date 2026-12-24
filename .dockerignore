@@ -2,6 +2,7 @@
 *
 !app
 !database
+!deploy
 !scripts
 !run.py
 !requirements*.txt

@@ -19,7 +19,7 @@ the tests.
 | 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | done |
 | 7 | Docker | done |
 | 8 | Load tests and tuning, 250,000-operation run | done; see [RESULTS.md](RESULTS.md) |
-| 9 | Demo with scheduled reset | demo mode done; Oracle Always Free approved, server not set up yet. See [05-deploy.md](05-deploy.md) |
+| 9 | Demo with scheduled reset | demo container done, for Render's free plan; service not created yet. See [05-deploy.md](05-deploy.md) |
 | 10 | README, `docs/INTERVIEW.md` | done |
 
 ## Decisions
@@ -27,7 +27,7 @@ the tests.
 - Leverage: 50% initial and 25% maintenance by default, stored per stock.
 - A loss larger than free cash makes cash negative: a debt the client owes that
   blocks buying and withdrawing until it is repaid.
-- Hosting: Oracle Always Free, sample data only, reset every hour.
+- Hosting: Render's free plan, sample data only, reset every hour ([decision 8](decisions/0008-demo-hosting.md)).
 
 ## Findings from the first review
 
