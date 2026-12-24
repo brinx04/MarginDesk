@@ -1,5 +1,5 @@
 import mysql.connector
-from flask import Blueprint, flash, redirect, render_template, url_for
+from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from app.services import risk
 
@@ -8,9 +8,12 @@ bp = Blueprint("risk", __name__)
 
 @bp.route("/risk")
 def desk():
+    fall = min(max(request.args.get("fall", 20, type=int), 1), 99)
     return render_template("risk.html",
                            open_calls=risk.open_calls(),
                            history=risk.call_history(),
+                           fall=fall,
+                           shocked=risk.shock(fall),
                            leverage=risk.leverage_table(),
                            exposure=risk.sector_exposure())
 

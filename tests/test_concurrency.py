@@ -4,7 +4,7 @@ import random
 import threading
 import time
 
-from conftest import bug, in_parallel
+from conftest import in_parallel
 from mysql.connector import Error
 
 
@@ -53,10 +53,10 @@ def test_direct_inserts_cannot_overspend(db, session):
     assert sum(db.qty(account, k) for k in stocks) == 600
 
 
-@bug("B1", "the scan locks positions before ledgers; orders do the opposite")
 def test_the_margin_scan_and_an_order_cannot_deadlock(db, session):
-    account, stock = db.client(), db.stock(100)
-    db.place(account, stock, "BUY", 10)
+    account, stock = db.client(1000), db.stock(100, initial=0.5)
+    db.place(account, stock, "BUY", 20)
+    db.set_price(stock, 60)  # below maintenance, so the scan must visit this account
 
     order, scanner = session(), session(autocommit=True)
     order.run("SELECT 1 FROM ledger_account WHERE account_id = %s FOR UPDATE", (account,))
@@ -73,7 +73,7 @@ def test_the_margin_scan_and_an_order_cannot_deadlock(db, session):
     time.sleep(0.5)  # the scan is now waiting for the ledger row
     order_error = None
     try:
-        order.run("UPDATE position SET net_qty = net_qty + 1 WHERE account_id = %s", (account,))
+        order.run("SELECT 1 FROM position WHERE account_id = %s FOR UPDATE", (account,))
         order.conn.commit()
     except Error as exc:
         order_error = exc.errno
@@ -86,19 +86,25 @@ def test_random_concurrent_trading_always_reconciles(db, session):
     """8 sessions fight over 3 accounts while prices move; then replay everything."""
     import check_accounts
     accounts = [db.client(20000) for _ in range(3)]
-    stocks = [db.stock(price) for price in (50, 75, 130)]
+    stocks = [db.stock(price, initial=0.5) for price in (50, 75, 130)]
     outcomes = []
 
     def trader(s, seed):
         rng = random.Random(seed)
         for _ in range(60):
             account, stock = rng.choice(accounts), rng.choice(stocks)
-            action = rng.choice(("BUY", "BUY", "SELL", "SELL", "price", "cash"))
+            action = rng.choice(("BUY", "BUY", "SELL", "SELL", "price", "cash", "risk"))
             try:
                 if action == "price":
                     s.set_price(stock, rng.randint(2000, 20000) / 100)
                 elif action == "cash":
                     s.call(rng.choice(("sp_cash_deposit", "sp_cash_withdraw")), account, 50.25)
+                elif action == "risk":
+                    s.call("sp_scan_margin_calls", 0)
+                    call = s.value("SELECT call_id FROM margin_call WHERE open_account = %s",
+                                   (account,))
+                    if call:
+                        s.call("sp_resolve_margin_call", call, "LIQUIDATE")
                 else:
                     s.place(account, stock, action, rng.randint(1, 40))
                 outcomes.append("ok")
@@ -112,3 +118,27 @@ def test_random_concurrent_trading_always_reconciles(db, session):
     assert outcomes.count("ok") > 200
     broken = {k: v for k, v in check_accounts.check(db.conn).items() if v}
     assert broken == {}
+
+
+def test_parallel_scans_raise_one_call_and_never_fail(db, session):
+    account, stock = db.client(1000), db.stock(100, initial=0.5)
+    db.place(account, stock, "BUY", 20)
+    db.set_price(stock, 60)
+    sessions = [session(autocommit=True) for _ in range(6)]
+    results = in_parallel([lambda s=s: s.call("sp_scan_margin_calls", 0)[0] for s in sessions])
+    assert not [r for r in results if isinstance(r, Exception)]
+    assert sum(results) == 1
+    assert db.value("SELECT COUNT(*) FROM margin_call WHERE account_id = %s", (account,)) == 1
+
+
+def test_a_call_cannot_be_liquidated_twice(db, session):
+    account, stock = db.client(1000), db.stock(100, initial=0.5)
+    db.place(account, stock, "BUY", 20)
+    db.set_price(stock, 60)
+    db.call("sp_scan_margin_calls", 0)
+    call = db.value("SELECT call_id FROM margin_call WHERE account_id = %s", (account,))
+    sessions = [session(autocommit=True) for _ in range(4)]
+    results = in_parallel(
+        [lambda s=s: s.call("sp_resolve_margin_call", call, "LIQUIDATE") for s in sessions])
+    assert sum("already closed" in str(r) for r in results) == 3
+    assert db.qty(account, stock) == 6  # equity 200 supports 400 of shares at 60 each

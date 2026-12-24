@@ -15,8 +15,8 @@ already guarantees.
 The interesting logic lives in `database/`, not in Python:
 
 - **`trg_order_validate`** (BEFORE INSERT on `orders`) — an order physically
-  cannot enter the book unless the account is active, a BUY fits inside free
-  margin, and a SELL is covered by holdings. Bypassing the app changes nothing.
+  cannot enter the book unless the account is active, the initial margin of a
+  BUY fits inside free margin, and a SELL is covered by holdings. Bypassing the app changes nothing.
 - **`trg_trade_settle`** (AFTER INSERT on `trade`) — a fill atomically upserts
   the position at exact average cost, blocks or releases ledger margin, and posts
   realised profit or loss to cash and to an append-only journal, all in the same
@@ -112,13 +112,16 @@ docs/                  requirements, design, implementation notes, lab guide
 
 - **Dashboard** — firm-wide funds, largest positions, recent orders, sector
   exposure, an order ticket, and a *tick* button that moves the simulated
-  market and marks every position to market.
+  market.
 - **Order blotter** — every order with fill state, filterable.
 - **Portfolio** — positions grouped per client, marked to the latest tick.
 - **Clients** — onboarding (one procedure opens user + trading + demat +
   ledger atomically) and deposits/withdrawals.
 - **Risk desk** — maintenance-margin sweep, open calls with resolve/liquidate
-  actions, leverage and concentration tables.
+  actions, leverage per account, sector concentration, and a price-shock test: who
+  would be called, and what the firm could lose, if every price fell by x%.
+- **Reconciliation** — every balance beside the same figure rebuilt from the journal.
+- **Margin statement** — one account, with each figure explained.
 - **Analytics** — a library of 14 read-only queries (joins, anti-joins,
   scalar subqueries, window functions, conditional aggregation) run live.
 - **Transaction lab** — see above.
@@ -127,9 +130,9 @@ docs/                  requirements, design, implementation notes, lab guide
 
 - One price per stock, moved by a random-walk procedure — there is no real
   market feed, and no order matching engine: orders fill in full at the live price.
-- Margin is blocked and released at cost (1× leverage).
-- Liquidating a margin call suspends the account rather than force-selling
-  the book.
+- House margin rates are 50% initial and 25% maintenance, stored per stock. There is
+  no interest on the loan, short selling or fees
+  ([margin model](docs/decisions/0004-margin-model.md)).
 - Single-user back-office: authentication is out of scope.
 
 Docs: [requirements](docs/01-requirements.md) ·
