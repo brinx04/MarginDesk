@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-24
 
-**Problem:** with 50 clients trading while margin scans ran, about 4% of orders
+**Problem:** with 50 clients trading while margin scans ran, 4 to 6% of orders
 failed with a deadlock ([results](../RESULTS.md)). The scan was one
 `INSERT ... SELECT` that locked positions and then ledgers. Orders lock a ledger
 and then a position, so the two waited for each other.

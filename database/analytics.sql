@@ -25,7 +25,7 @@ WHERE NOT EXISTS (SELECT 1 FROM v_order_blotter o
 -- 5. Orders without a fill
 SELECT order_id, client_name, symbol, side, qty, price, status, placed_at
 FROM v_order_blotter
-WHERE filled_qty = 0
+WHERE status IN ('PENDING', 'CANCELLED', 'REJECTED') AND filled_qty = 0
 ORDER BY placed_at DESC
 LIMIT 200;
 
@@ -38,10 +38,9 @@ HAVING COUNT(*) > 1
 ORDER BY distinct_stocks DESC, book_value DESC;
 
 -- 7. Volume-weighted average trade price per account
-SELECT account_id, client_name, SUM(qty) AS shares_traded,
-       ROUND(SUM(value) / SUM(qty), 2) AS vwap
-FROM v_trade_journal
-GROUP BY account_id, client_name
+SELECT account_id, client_name, shares_traded,
+       ROUND(gross_turnover / shares_traded, 2) AS vwap
+FROM v_account_turnover
 ORDER BY shares_traded DESC;
 
 -- 8. Latest trades
@@ -51,9 +50,8 @@ ORDER BY trade_id DESC
 LIMIT 40;
 
 -- 9. Turnover per account
-SELECT account_id, client_name, COUNT(*) AS fills, SUM(value) AS gross_turnover
-FROM v_trade_journal
-GROUP BY account_id, client_name
+SELECT account_id, client_name, fills, gross_turnover
+FROM v_account_turnover
 ORDER BY gross_turnover DESC;
 
 -- 10. Stocks priced above the market average

@@ -54,7 +54,7 @@ QUERIES = [
         "sql": """
             SELECT order_id, client_name, symbol, side, qty, price, status, placed_at
             FROM v_order_blotter
-            WHERE filled_qty = 0
+            WHERE status IN ('PENDING', 'CANCELLED', 'REJECTED') AND filled_qty = 0
             ORDER BY placed_at DESC
             LIMIT 200
         """,
@@ -77,10 +77,9 @@ QUERIES = [
         "title": "Volume-weighted average trade price per account",
         "blurb": "SUM(qty x price) / SUM(qty) across every fill.",
         "sql": """
-            SELECT account_id, client_name, SUM(qty) AS shares_traded,
-                   ROUND(SUM(value) / SUM(qty), 2) AS vwap
-            FROM v_trade_journal
-            GROUP BY account_id, client_name
+            SELECT account_id, client_name, shares_traded,
+                   ROUND(gross_turnover / shares_traded, 2) AS vwap
+            FROM v_account_turnover
             ORDER BY shares_traded DESC
         """,
     },
@@ -100,9 +99,8 @@ QUERIES = [
         "title": "Turnover per account",
         "blurb": "Trade count and gross traded value, most active first.",
         "sql": """
-            SELECT account_id, client_name, COUNT(*) AS fills, SUM(value) AS gross_turnover
-            FROM v_trade_journal
-            GROUP BY account_id, client_name
+            SELECT account_id, client_name, fills, gross_turnover
+            FROM v_account_turnover
             ORDER BY gross_turnover DESC
         """,
     },

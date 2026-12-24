@@ -1,5 +1,6 @@
 """Every stored procedure: what it does, and that a failure changes nothing."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -307,6 +308,13 @@ def test_tick_moves_prices_within_the_band(db):
     assert after != before
     for stock, price in after.items():
         assert abs(price - before[stock]) <= float(before[stock]) * 0.015 + 0.01
+
+
+@pytest.mark.parametrize("view, table", [("v_order_blotter", "o"), ("v_trade_journal", "t")])
+def test_newest_first_views_start_at_their_own_table(db, view, table):
+    """Starting anywhere else means sorting every row; docs/decisions/0007-tuning.md."""
+    plan = db.value(f"EXPLAIN FORMAT=TREE SELECT * FROM {view}")
+    assert re.findall(r"scan on (\w+)", plan) == [table]
 
 
 def test_liquidating_after_the_client_sold_everything_records_the_debt(db):
