@@ -20,7 +20,7 @@ reads views and calls procedures, and its database user can do nothing else.
 | Orders per second in that test | 2,258 | 4,011 |
 | Dashboard with a million orders and trades | 2,022 ms | 6.9 ms |
 
-After 250,000 random operations from 50 clients, with 97 liquidations among them, all 110
+After 250,000 random operations from 50 clients, with 541 liquidations among them, all 110
 accounts passed all 9 accounting checks.
 
 ## What the database enforces
