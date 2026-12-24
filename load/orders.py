@@ -2,7 +2,7 @@
 
     python load/orders.py --label baseline
     python load/orders.py --label tuned --profiles mixed --clients 50 --runs 3
-    python load/orders.py --label soak --operations 100000 --profiles mixed --clients 50
+    python load/orders.py --label soak --operations 100000 --profiles everything --runs 1
 
 Each client is a closed loop calling app.services.orders.place, the same
 function the web app uses, so any retry the app does is part of the latency.
@@ -10,17 +10,21 @@ function the web app uses, so any retry the app does is part of the latency.
 Profiles
     orders  only orders: 100 accounts, 12 stocks, 2 buys to 1 sell, 1-5 shares
     mixed   the same, plus a price tick every 250 ms and a margin scan every 250 ms
+    everything  clients pick at random: orders, deposits, withdrawals, margin scans and
+            closing margin calls, on small accounts while prices swing by up to 30%
 
 Every run starts from a rebuilt database and ends with scripts/check_accounts.py.
 """
 
 import argparse
 import multiprocessing as mp
+import queue
 import random
 import statistics
 import threading
 import time
 from collections import Counter
+from functools import partial
 
 import common
 
@@ -29,13 +33,13 @@ WARMUP = 2.0
 MAX_PROCESSES = 10  # spread clients over processes so the GIL is not the limit
 
 
-def open_accounts(conn):
+def open_accounts(conn, deposit=1_000_000_000):
     cur = conn.cursor()
     ids = []
     for n in range(ACCOUNTS):
         ids.append(cur.callproc("sp_open_client", (
             f"Load {n}", f"load{n}@example.com", f"L{n:09d}", f"LOADX{n:04d}Z", "LOW",
-            1_000_000_000, 0, 0))[7])
+            deposit, 0, 0))[7])
     cur.close()
     return ids
 
@@ -56,7 +60,37 @@ def background(service, period, stop, counts, tag):
         stop.wait(period)
 
 
-def worker(clients, seed, accounts, helpers, seconds, operations, ready, go, results):
+def swing_prices(conn, rng):
+    """A violent market, so that accounts are called and liquidated."""
+    cur = conn.cursor()
+    for stock_id in range(1, 5):
+        cur.execute("UPDATE stock SET current_price = LEAST(GREATEST("
+                    "ROUND(current_price * %s, 2), 20), 9000) WHERE stock_id = %s",
+                    (rng.uniform(0.7, 1.35), stock_id))
+    cur.close()
+
+
+def random_operation(rng, account):
+    """Returns (name, function) for one step of the everything profile."""
+    from app.services import clients, orders, risk
+
+    def close_a_call():
+        calls = risk.open_calls()
+        if calls:
+            risk.close_call(rng.choice(calls)["call_id"],
+                            rng.choice(("LIQUIDATE", "LIQUIDATE", "RESOLVE")))
+
+    amount = rng.randint(1, 100_000) / 100
+    return rng.choices((
+        ("order", lambda: orders.place(account, rng.randint(1, 4),
+                                       rng.choice(("BUY", "BUY", "SELL")), rng.randint(1, 8))),
+        ("deposit", lambda: clients.deposit(account, amount)),
+        ("withdraw", lambda: clients.withdraw(account, amount)),
+        ("scan", risk.scan),
+        ("close call", close_a_call)), weights=(70, 10, 15, 1, 4))[0]
+
+
+def worker(clients, seed, accounts, helpers, everything, seconds, operations, ready, go, results):
     """One process: `clients` order threads, plus the tick and scan loops if asked."""
     from app import db
     from app.config import Config
@@ -71,16 +105,22 @@ def worker(clients, seed, accounts, helpers, seconds, operations, ready, go, res
         measure_from, end = start[0] + WARMUP, start[0] + WARMUP + seconds
         done = 0
         while (done < operations) if operations else (time.perf_counter() < end):
+            if everything:
+                name, operation = random_operation(rng, rng.choice(accounts))
+            else:
+                operation = partial(orders.place, rng.choice(accounts), rng.randint(1, 12),
+                                    rng.choice(("BUY", "BUY", "SELL")), rng.randint(1, 5))
             begun = time.perf_counter()
             try:
-                orders.place(rng.choice(accounts), rng.randint(1, 12),
-                             rng.choice(("BUY", "BUY", "SELL")), rng.randint(1, 5))
+                operation()
                 outcome = "ok"
             except Exception as exc:
                 outcome = error_name(exc)
             done += 1
             if operations or begun >= measure_from:
                 mine[outcome] += 1
+                if everything:
+                    mine[f"{name}: {outcome}"] += 1
                 if outcome == "ok":
                     lat.append(time.perf_counter() - begun)
         with lock:
@@ -108,7 +148,8 @@ def worker(clients, seed, accounts, helpers, seconds, operations, ready, go, res
 def run_once(profile, clients, seconds, operations, seed):
     import check_accounts
     conn = common.rebuild()
-    accounts = open_accounts(conn)
+    everything = profile == "everything"
+    accounts = open_accounts(conn, 20_000 if everything else 1_000_000_000)
     deadlocks_sql = ("SELECT count FROM information_schema.innodb_metrics "
                      "WHERE name = 'lock_deadlocks'")
     deadlocks = common.value(conn, deadlocks_sql)
@@ -118,14 +159,19 @@ def run_once(profile, clients, seconds, operations, seed):
     ready, go, results = mp.Semaphore(0), mp.Event(), mp.Queue()
     per_client = -(-operations // clients) if operations else 0
     jobs = [mp.Process(target=worker, args=(
-        n, seed * 100 + i, accounts, profile == "mixed" and i == 0, seconds, per_client,
-        ready, go, results)) for i, n in enumerate(share)]
+        n, seed * 100 + i, accounts, profile == "mixed" and i == 0, everything, seconds,
+        per_client, ready, go, results)) for i, n in enumerate(share)]
     for j in jobs:
         j.start()
     for _ in jobs:
         ready.acquire()
     go.set()
-    parts = [results.get() for _ in jobs]
+    parts, rng = [], random.Random(seed)
+    while len(parts) < len(jobs):
+        try:
+            parts.append(results.get(timeout=0.1 if everything else None))
+        except queue.Empty:
+            swing_prices(conn, rng)
     for j in jobs:
         j.join()
 
@@ -138,7 +184,7 @@ def run_once(profile, clients, seconds, operations, seed):
     latencies.sort()
     elapsed = max(p[3] for p in parts) if operations else seconds
     # A refused order (no shares to sell) is a correct answer, not an error.
-    attempts = sum(counts.values())
+    attempts = sum(n for name, n in counts.items() if ":" not in name)
     errors = attempts - counts["ok"] - counts["business rule"]
     checks = check_accounts.check(conn)
     result = {
@@ -153,6 +199,16 @@ def run_once(profile, clients, seconds, operations, seed):
         "checks_failed": {name: len(bad) for name, bad in checks.items() if bad},
         "checks_run": len(checks),
     }
+    if everything:
+        # Here a "request" is any operation, not only an order.
+        del result["orders_per_s"]
+        result["requests_per_s"] = round(attempts / elapsed, 1)
+        result["margin_calls"] = {s: common.value(
+            conn, f"SELECT COUNT(*) FROM margin_call WHERE status = '{s}'")
+            for s in ("OPEN", "RESOLVED", "LIQUIDATED")}
+        result["liquidation_sales"] = common.value(
+            conn, "SELECT COUNT(*) FROM orders WHERE source = 'LIQUIDATION'")
+        result["trades"] = common.value(conn, "SELECT COUNT(*) FROM trade")
     return result, conn
 
 
@@ -176,7 +232,8 @@ def main():
                 result, conn = run_once(profile, clients, args.seconds, args.operations, n + 1)
                 batch.append(result)
                 print(f"{profile:7}{clients:3} clients run {n + 1}: "
-                      f"{result['orders_per_s']:8} orders/s  p50 {result['p50_ms']:6} ms  "
+                      f"{result.get('orders_per_s') or result['requests_per_s']:8} /s  "
+                      f"p50 {result['p50_ms']:6} ms  "
                       f"p95 {result['p95_ms']:6} ms  errors {result['errors']}/"
                       f"{result['attempts']}  {result['background']}  deadlocks "
                       f"{result['server_deadlocks']}  checks failed "
@@ -185,7 +242,8 @@ def main():
             if len(batch) > 1:
                 print(f"{'':7}median: " + ", ".join(
                     f"{k} {statistics.median(r[k] for r in batch):g}"
-                    for k in ("orders_per_s", "p50_ms", "p95_ms", "error_pct")), flush=True)
+                    for k in ("orders_per_s", "requests_per_s", "p50_ms", "p95_ms", "error_pct")
+                    if k in batch[0]), flush=True)
     common.save(args.label, "soak" if args.operations else "orders", conn, {"runs": runs})
 
 

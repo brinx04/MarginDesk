@@ -1,9 +1,11 @@
+
 """Real sessions racing each other on real locks."""
 
 import random
 import threading
 import time
 
+import pytest
 from conftest import in_parallel
 from mysql.connector import Error
 
@@ -175,3 +177,20 @@ def test_the_app_retries_a_real_deadlock(app, db, session):
     assert results == [None]
     assert metrics.snapshot()["deadlock_or_timeout_retries"] > before
     assert 49 <= db.value("SELECT current_price FROM stock WHERE stock_id = %s", (last,)) <= 51
+
+
+def test_a_failed_call_leaves_nothing_behind_on_its_connection(app):
+    """The pool does not reset sessions, so get_conn must do it after an error."""
+    from app import db as app_db
+    with pytest.raises(ZeroDivisionError), app_db.get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("SET @left_behind = 1")
+        cur.execute("START TRANSACTION")
+        cur.execute("INSERT INTO lab_ledger (run_id, cash_bal, margin_used, avail_margin) "
+                    "VALUES ('left-behind', 1, 0, 1)")
+        raise ZeroDivisionError
+    for _ in range(40):  # more than the pool holds, so every connection gets a turn
+        row = app_db.query_one("SELECT @left_behind AS v, @@autocommit AS a, "
+                               "(SELECT COUNT(*) FROM lab_ledger "
+                               " WHERE run_id = 'left-behind') AS n")
+        assert (row["v"], row["a"], row["n"]) == (None, 1, 0)

@@ -159,6 +159,7 @@ CREATE TABLE orders (
     UNIQUE KEY uq_orders_client_key (account_id, client_key),   -- also serves account_id lookups
     KEY idx_orders_stock   (stock_id),
     KEY idx_orders_status  (status),
+    KEY idx_orders_placed  (placed_at),   -- newest first, for the blotter
     CONSTRAINT fk_orders_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
     CONSTRAINT fk_orders_stock   FOREIGN KEY (stock_id)   REFERENCES stock (stock_id),
     CONSTRAINT chk_orders_qty   CHECK (qty > 0),

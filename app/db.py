@@ -8,7 +8,7 @@ locks and set isolation levels on dedicated sessions.
 import random
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 import mysql.connector
 from mysql.connector import errorcode, pooling
@@ -38,6 +38,10 @@ def init_pool(db_config, pool_size=5):
         pool_name="margindesk",
         pool_size=pool_size,
         autocommit=True,
+        # Resetting the session on every return cost three round trips, a quarter
+        # of an order's time. Nothing here leaves state behind: queries autocommit
+        # and procedures end their own transaction. get_conn resets after an error.
+        pool_reset_session=False,
         **_db_config,
     )
     _free = threading.BoundedSemaphore(pool_size)
@@ -53,6 +57,10 @@ def get_conn():
         conn = _pool.get_connection()
         try:
             yield conn
+        except BaseException:
+            with suppress(mysql.connector.Error):
+                conn.reset_session()  # also rolls back anything left open
+            raise
         finally:
             conn.close()  # returns the connection to the pool
     finally:

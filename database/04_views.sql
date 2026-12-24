@@ -14,6 +14,7 @@ DROP VIEW IF EXISTS v_reconciliation;
 DROP VIEW IF EXISTS v_client_register;
 DROP VIEW IF EXISTS v_market;
 DROP VIEW IF EXISTS v_trade_journal;
+DROP VIEW IF EXISTS v_account_turnover;
 DROP VIEW IF EXISTS v_cash_journal;
 DROP VIEW IF EXISTS v_margin_calls;
 DROP VIEW IF EXISTS v_price_ticks;
@@ -187,14 +188,29 @@ SELECT stock_id, symbol, company_name, sector, current_price, prev_close,
        ROUND((current_price - prev_close) / prev_close * 100, 2) AS day_chg
 FROM stock;
 
+-- STRAIGHT_JOIN starts from trade. Left alone, the optimizer starts from the
+-- accounts and joins every trade ever made to show the latest 40.
 CREATE VIEW v_trade_journal AS
 SELECT t.trade_id, o.order_id, o.account_id, u.name AS client_name, s.symbol, o.side,
        t.qty, t.price, t.qty * t.price AS value, t.executed_at
 FROM trade t
-JOIN orders o           ON o.order_id = t.order_id
-JOIN trading_account ta ON ta.account_id = o.account_id
-JOIN user u             ON u.user_id = ta.user_id
-JOIN stock s            ON s.stock_id = o.stock_id;
+STRAIGHT_JOIN orders o           ON o.order_id = t.order_id
+STRAIGHT_JOIN trading_account ta ON ta.account_id = o.account_id
+STRAIGHT_JOIN user u             ON u.user_id = ta.user_id
+STRAIGHT_JOIN stock s            ON s.stock_id = o.stock_id;
+
+-- Adds up the trades first, so names are looked up once per account, not per trade.
+CREATE VIEW v_account_turnover AS
+SELECT x.account_id, u.name AS client_name, x.fills, x.shares_traded, x.gross_turnover
+FROM (
+    SELECT o.account_id, COUNT(*) AS fills, SUM(t.qty) AS shares_traded,
+           SUM(t.qty * t.price) AS gross_turnover
+    FROM trade t
+    STRAIGHT_JOIN orders o ON o.order_id = t.order_id
+    GROUP BY o.account_id
+) x
+JOIN trading_account ta ON ta.account_id = x.account_id
+JOIN user u             ON u.user_id = ta.user_id;
 
 CREATE VIEW v_cash_journal AS
 SELECT ct.txn_id, ct.account_id, u.name AS client_name, ct.txn_type, ct.amount,
