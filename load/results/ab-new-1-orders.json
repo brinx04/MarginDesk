@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-24",
+  "commit": "acf91de",
+  "machine": "Intel i7-13650HX laptop, plugged in, Performance power plan, 20 logical CPUs, 7.6 GiB Docker VM, Windows 11",
+  "mysql": "8.4.13",
+  "python": "3.13.18",
+  "runs": [
+    {
+      "profile": "orders",
+      "clients": 1,
+      "seconds": 6.0,
+      "orders_per_s": 534.8,
+      "p50_ms": 1.5,
+      "p95_ms": 2.7,
+      "attempts": 3746,
+      "outcomes": {
+        "ok": 3209,
+        "business rule": 537
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {},
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {},
+      "checks_run": 9
+    },
+    {
+      "profile": "orders",
+      "clients": 10,
+      "seconds": 6.0,
+      "orders_per_s": 4055.2,
+      "p50_ms": 2.3,
+      "p95_ms": 3.2,
+      "attempts": 24673,
+      "outcomes": {
+        "ok": 24331,
+        "business rule": 342
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {},
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {},
+      "checks_run": 9
+    },
+    {
+      "profile": "orders",
+      "clients": 50,
+      "seconds": 6.0,
+      "orders_per_s": 3472.7,
+      "p50_ms": 12.4,
+      "p95_ms": 29.4,
+      "attempts": 21183,
+      "outcomes": {
+        "ok": 20836,
+        "business rule": 347
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {},
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {},
+      "checks_run": 9
+    },
+    {
+      "profile": "mixed",
+      "clients": 1,
+      "seconds": 6.0,
+      "orders_per_s": 458.5,
+      "p50_ms": 1.7,
+      "p95_ms": 2.9,
+      "attempts": 3273,
+      "outcomes": {
+        "ok": 2751,
+        "business rule": 522
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {
+        "tick ok": 32,
+        "scan ok": 32
+      },
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {},
+      "checks_run": 9
+    },
+    {
+      "profile": "mixed",
+      "clients": 10,
+      "seconds": 6.0,
+      "orders_per_s": 3582.3,
+      "p50_ms": 2.5,
+      "p95_ms": 4.3,
+      "attempts": 21869,
+      "outcomes": {
+        "ok": 21494,
+        "business rule": 375
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {
+        "scan ok": 32,
+        "tick ok": 32
+      },
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {},
+      "checks_run": 9
+    },
+    {
+      "profile": "mixed",
+      "clients": 50,
+      "seconds": 6.0,
+      "orders_per_s": 3934.2,
+      "p50_ms": 10.6,
+      "p95_ms": 26.9,
+      "attempts": 24006,
+      "outcomes": {
+        "ok": 23605,
+        "business rule": 401
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {
+        "scan ok": 30,
+        "tick ok": 29
+      },
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {},
+      "checks_run": 9
+    }
+  ]
+}

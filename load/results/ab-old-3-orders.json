@@ -1,0 +1,163 @@
+{
+  "date": "2026-12-24",
+  "commit": "9e13d4e (app and SQL behave as in fec6090)",
+  "machine": "Intel i7-13650HX laptop, plugged in, Performance power plan, 20 logical CPUs, 7.6 GiB Docker VM, Windows 11",
+  "mysql": "8.4.13",
+  "python": "3.13.18",
+  "runs": [
+    {
+      "profile": "orders",
+      "clients": 1,
+      "seconds": 6.0,
+      "orders_per_s": 544.3,
+      "p50_ms": 1.6,
+      "p95_ms": 2.5,
+      "attempts": 3744,
+      "outcomes": {
+        "ok": 3266,
+        "business rule": 478
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {},
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {
+        "cash = deposits - withdrawals + realised P&L": 2,
+        "margin used = cost of open positions": 2
+      },
+      "checks_run": 6
+    },
+    {
+      "profile": "orders",
+      "clients": 10,
+      "seconds": 6.0,
+      "orders_per_s": 3203.3,
+      "p50_ms": 3.0,
+      "p95_ms": 4.0,
+      "attempts": 19592,
+      "outcomes": {
+        "ok": 19220,
+        "business rule": 372
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {},
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {
+        "cash = deposits - withdrawals + realised P&L": 2,
+        "margin used = cost of open positions": 2
+      },
+      "checks_run": 6
+    },
+    {
+      "profile": "orders",
+      "clients": 50,
+      "seconds": 6.0,
+      "orders_per_s": 4062.2,
+      "p50_ms": 10.0,
+      "p95_ms": 28.3,
+      "attempts": 24710,
+      "outcomes": {
+        "ok": 24373,
+        "business rule": 337
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {},
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {
+        "cash = deposits - withdrawals + realised P&L": 2,
+        "margin used = cost of open positions": 2
+      },
+      "checks_run": 6
+    },
+    {
+      "profile": "mixed",
+      "clients": 1,
+      "seconds": 6.0,
+      "orders_per_s": 522.5,
+      "p50_ms": 1.6,
+      "p95_ms": 2.3,
+      "attempts": 3634,
+      "outcomes": {
+        "ok": 3135,
+        "business rule": 499
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {
+        "tick ok": 32,
+        "scan ok": 26,
+        "scan deadlock": 6
+      },
+      "server_deadlocks": 6,
+      "accounts": 110,
+      "checks_failed": {
+        "cash = deposits - withdrawals + realised P&L": 102,
+        "margin used = cost of open positions": 102
+      },
+      "checks_run": 6
+    },
+    {
+      "profile": "mixed",
+      "clients": 10,
+      "seconds": 6.0,
+      "orders_per_s": 2791.2,
+      "p50_ms": 3.1,
+      "p95_ms": 4.4,
+      "attempts": 17325,
+      "outcomes": {
+        "business rule": 377,
+        "ok": 16747,
+        "deadlock": 201
+      },
+      "errors": 201,
+      "error_pct": 1.16,
+      "background": {
+        "scan deadlock": 8,
+        "tick ok": 30,
+        "scan ok": 22,
+        "tick deadlock": 1
+      },
+      "server_deadlocks": 246,
+      "accounts": 110,
+      "checks_failed": {
+        "cash = deposits - withdrawals + realised P&L": 102,
+        "margin used = cost of open positions": 102
+      },
+      "checks_run": 6
+    },
+    {
+      "profile": "mixed",
+      "clients": 50,
+      "seconds": 6.0,
+      "orders_per_s": 2950.7,
+      "p50_ms": 11.0,
+      "p95_ms": 37.2,
+      "attempts": 18880,
+      "outcomes": {
+        "ok": 17704,
+        "deadlock": 845,
+        "business rule": 331
+      },
+      "errors": 845,
+      "error_pct": 4.476,
+      "background": {
+        "scan deadlock": 5,
+        "tick ok": 25,
+        "scan ok": 20,
+        "tick deadlock": 3
+      },
+      "server_deadlocks": 993,
+      "accounts": 110,
+      "checks_failed": {
+        "cash = deposits - withdrawals + realised P&L": 102,
+        "margin used = cost of open positions": 102
+      },
+      "checks_run": 6
+    }
+  ]
+}

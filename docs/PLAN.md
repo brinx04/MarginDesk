@@ -18,9 +18,9 @@ the tests.
 | 5 | Concurrency: safe retries, duplicate-order protection, connection pool | done |
 | 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | done |
 | 7 | Docker | done |
-| 8 | Load tests and tuning, 100,000-operation run | next |
-| 9 | Demo with scheduled reset (hosting needs the owner's approval) | |
-| 10 | README, `docs/INTERVIEW.md` | |
+| 8 | Load tests and tuning, 250,000-operation run | done; see [RESULTS.md](RESULTS.md) |
+| 9 | Demo with scheduled reset | ready, see [05-deploy.md](05-deploy.md); hosting waits for the owner's approval |
+| 10 | README, `docs/INTERVIEW.md` | done |
 
 ## Decisions
 
@@ -59,8 +59,9 @@ the tests.
 | `init_db.py` ignored `DB_NAME` and wiped data without `--drop` | The SQL files name the database themselves. | 1 |
 | Audit gaps | Rejected orders leave no record, `audit_log` rows can be edited, pending orders cannot be cancelled. | 3 |
 | Suspended accounts can withdraw | | 3 |
-| Slow at 1 million orders | The blotter view totals every trade before showing 200 rows; `placed_at` has no index. | |
+| Slow at 1 million orders | The blotter view totals every trade before showing 200 rows; `placed_at` has no index. | 8 |
 | Unpinned, vulnerable dependency range | `requirements.txt` allowed connector versions before 9.1.0 (PYSEC-2026-1685). | 1 |
+| Liquidation fails when the client has already sold everything; a debt is called again by every scan | Found by the randomised test in CI, in the new liquidation code. | 5 |
 | Smaller | Money parsed as `float`; database errors shown to users; seed phone numbers could be real. | 6 |
 
 ## Improvements chosen
