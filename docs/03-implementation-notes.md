@@ -83,7 +83,8 @@ that trigger/procedure bodies survive statement splitting — which keeps the
 
 ## Application shape
 
-- `app/db.py` — a 5-connection pool for page queries, plus
+- `app/db.py` — a pool that makes callers wait for a free connection, retries
+  deadlocks, and resets a connection after an error, plus
   `raw_connection()` for the transaction lab, which needs dedicated
   sessions it can hold locks on.
 - `app/services/` — all SQL lives here; routes only parse input, call a

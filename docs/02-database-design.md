@@ -174,7 +174,8 @@ apart. The model and its limits are in [decision 4](decisions/0004-margin-model.
 Beyond primary keys: every foreign key column used in joins
 (`orders.account_id`, `orders.stock_id`, `trade.order_id`,
 `position.stock_id`, `margin_call.account_id`), the blotter filter column
-(`orders.status`, `margin_call.status`), the price journal's composite
+(`orders.status`, `margin_call.status`), `orders.placed_at` for the newest orders,
+the price journal's composite
 `(stock_id, captured_at)`, and separate indexes on
 `audit_log.category` and `audit_log.created_at`. Unique keys on `email`, `phone`, `pan_no`, `symbol` and
 `(account_id, stock_id)` double as constraints and fast lookups.
