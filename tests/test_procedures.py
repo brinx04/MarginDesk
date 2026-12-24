@@ -1,8 +1,8 @@
 """Every stored procedure: what it does, and that a failure changes nothing."""
 
-from decimal import re
+import re
+from decimal import Decimal
 
-import Decimal
 import pytest
 from mysql.connector import Error
 
