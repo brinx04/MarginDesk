@@ -1,0 +1,95 @@
+# MarginDesk with its own MySQL:   docker compose up -d --build --wait
+#
+# Optional extras, for a public demo:
+#   --profile demo    rebuild the sample data on a schedule
+#   --profile https   Caddy with automatic certificates for $DOMAIN
+name: margindesk
+
+x-app: &app
+  build: .
+  image: margindesk
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [database, web]
+
+x-admin: &admin
+  DB_HOST: db
+  DB_PORT: "3306"
+  DB_NAME: ${DB_NAME:-margin_trading_db}
+  DB_USER: ${DB_USER:?run python scripts/make_env.py first}
+  DB_PASSWORD: ${DB_PASSWORD:?}
+  DB_ADMIN_USER: root
+  DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?}
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ADMIN_PASSWORD:?}
+    volumes:
+      - db-data:/var/lib/mysql
+    networks: [database]     # no published port: only the app can reach it
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql -h127.0.0.1 -uroot -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  # Builds the database the first time, then does nothing.
+  setup:
+    <<: *app
+    restart: "no"
+    command: ["python", "scripts/init_db.py", "--if-empty"]
+    environment: *admin
+    healthcheck: {disable: true}
+    depends_on:
+      db: {condition: service_healthy}
+
+  app:
+    <<: *app
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    environment:             # no administrator password here
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-margin_trading_db}
+      DB_USER: ${DB_USER:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      DB_POOL_SIZE: "16"
+      SECRET_KEY: ${SECRET_KEY:?}
+      DEMO_LOGIN: ${DEMO_LOGIN:-0}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  reset:
+    <<: *app
+    profiles: [demo]
+    command: ["sh", "-c", "while sleep ${RESET_EVERY_SECONDS:-86400}; do python scripts/init_db.py --drop; done"]
+    environment: *admin
+    healthcheck: {disable: true}
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to app:8000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy-data:/data]
+    networks: [web]
+
+networks:
+  database:
+    internal: true
+  web:
+
+volumes:
+  db-data:
+  caddy-data:
