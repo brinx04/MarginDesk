@@ -33,14 +33,19 @@ def create_app():
         return {
             "ticker": ticker,
             "new_request_id": lambda: str(uuid4()),
+            "demo": app.config["DEMO_LOGIN"],
+            "repo_url": "https://github.com/brinx04/MarginDesk",
             "session_date": date.today().strftime("%a %d %b %Y"),
         }
 
     @app.route("/health")
     def health():
         try:
-            db.query_one("SELECT 1")
+            # A real view, so that missing or empty tables count as down too.
+            ready = db.query_one("SELECT 1 AS ok FROM v_market LIMIT 1")
         except Exception:
+            ready = None
+        if not ready:
             return {"database": "unavailable", **metrics.snapshot()}, 503
         return {"database": "ok", **metrics.snapshot()}
 
@@ -66,6 +71,9 @@ def create_app():
 
     @app.errorhandler(403)
     def forbidden(exc):
+        if g.get("role") == "OPERATOR":
+            return render_template("error.html", title="Not available",
+                                   message=exc.description), 403
         return render_template("error.html", title="Read-only access",
                                message="Your account can look but not change anything."), 403
 
@@ -82,6 +90,7 @@ def create_app():
     @app.errorhandler(500)
     def server_error(exc):
         metrics.count("server_errors")
-        return "<h1>Something broke</h1><p>The error has been logged.</p>", 500
+        return render_template("error.html", title="Something broke",
+                               message="The error has been logged."), 500
 
     return app
