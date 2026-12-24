@@ -3,7 +3,7 @@
 **Date:** 2026-12-24
 
 **Problem:** with a million orders and trades, the dashboard, the blotter and four
-reports took 2 to 4 seconds. `EXPLAIN ANALYZE` showed why.
+reports took about 2 to 3 seconds. `EXPLAIN ANALYZE` showed why.
 
 | Slow | Cause | Fix |
 |---|---|---|
