@@ -60,26 +60,12 @@ Twelve tables: `user`, `trading_account`, `demat_account`, `ledger_account`,
 
 ## The transaction lab
 
-The `/lab` page runs seven scenarios against the live database and shows
-every statement, session by session:
-
-| Demo | Scenario | Outcome |
-|------|----------|---------|
-| A1 | Order + trade committed as one unit | committed |
-| A2 | Trade insert fails on duplicate key → whole unit undone | rolled back |
-| A3 | Ledger pushed negative → CHECK constraint rejects it | rolled back |
-| B1 | Two connections, read-modify-write, no locks | **lost update** (money vanishes) |
-| B2 | Same workload with `SELECT ... FOR UPDATE` — session 2's lock wait is measured in ms | prevented |
-| B3 | Uncommitted read at `READ UNCOMMITTED`, with a `READ COMMITTED` contrast read | **dirty read** |
-| C1 | Three-leg basket, leg 3 hits a CHECK → `ROLLBACK TO SAVEPOINT` | legs 1–2 committed |
-
-B1–B3 use two independent MySQL connections (B2 puts the second one on its
-own thread so it can genuinely block). Demos that commit rows snapshot the
-affected position/ledger rows first and restore them afterwards, so the lab
-is endlessly re-runnable. Every run is written to `audit_log`.
-
-The same scenarios exist as plain SQL scripts in `database/demos/` for
-running by hand in two `mysql` terminals.
+The `/lab` page runs seven scenarios on a real MySQL server and shows every
+statement as it was executed, session by session: commit, rollback, a CHECK
+constraint, a lost update, the `SELECT ... FOR UPDATE` fix with the measured lock
+wait, a dirty read, and savepoints. The lost-update, locking and dirty-read demos
+use two independent connections. Every run works on its own private rows, never
+on a client's account. See the [lab guide](docs/04-transaction-lab.md).
 
 ## Running it
 
