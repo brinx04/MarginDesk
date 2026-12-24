@@ -7,6 +7,9 @@ failed with a deadlock ([results](../RESULTS.md)). The scan was one
 `INSERT ... SELECT` that locked positions and then ledgers. Orders lock a ledger
 and then a position, so the two waited for each other.
 
+The deadlocks only made orders fail. The wrong balances in the same test had another
+cause, the settlement arithmetic ([decision 3](0003-accounting-model.md)).
+
 **Decision**
 
 1. *One lock order everywhere:* ledger, then order or margin call, then position,

@@ -36,7 +36,9 @@ def expect(name, ok):
 
 
 expect("health", '"database":"ok"' in get("/health").replace(" ", ""))
-expect("pages need a login", "Sign in" in get("/"))
+expect("pages need a login", "Staff sign-in" in get("/"))
+expect("login page offers the demo", "Try the demo" in get("/login"))
+expect("sample data note", "Sample data, resets every hour" in get("/login"))
 try:
     browser.open(URL + "/login/demo", b"", timeout=30)
     expect("a form without a token is refused", False)
@@ -47,6 +49,11 @@ for path in ("/", "/orders", "/portfolio", "/clients", "/clients/101", "/risk",
              "/reconciliation", "/analytics?q=turnover", "/lab"):
     get(path)
 expect("every page opens", True)
+try:
+    post("/clients/open", "/clients", name="Smoke Test")
+    expect("adding clients is off", False)
+except urllib.error.HTTPError as exc:
+    expect("adding clients is off", exc.code == 403)
 expect("an order executes", "executed" in post(
     "/orders/place", "/", account_id=101, stock_id=8, side="BUY", qty=1))
 expect("prices tick", "tick applied" in post("/market/tick", "/"))

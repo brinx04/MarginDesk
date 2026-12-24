@@ -74,17 +74,58 @@ def test_a_viewer_can_look_but_not_touch(app, db):
     assert db.ledger(account)["cash_bal"] == 100
 
 
+@pytest.fixture
+def demo(app):
+    app.config["DEMO_LOGIN"] = True
+    yield app
+    app.config["DEMO_LOGIN"] = False
+
+
 def test_demo_login_only_exists_when_enabled(app):
     client = app.test_client()
     assert client.post("/login/demo").status_code == 404
-    assert "demo operator" not in client.get("/login").text
-    app.config["DEMO_LOGIN"] = True
-    try:
-        assert "demo operator" in client.get("/login").text
-        client.post("/login/demo")
-        assert client.get("/").status_code == 200
-    finally:
-        app.config["DEMO_LOGIN"] = False
+    assert "Try the demo" not in client.get("/login").text
+
+
+def test_the_demo_needs_no_password(demo):
+    client = demo.test_client()
+    assert "Try the demo" in client.get("/login").text
+    client.post("/login/demo")
+    assert client.get("/").status_code == 200
+
+
+NEW_CLIENT = {"name": "Demo Visitor", "email": "visitor@example.com", "phone": "0000007777",
+              "pan": "ZZZZZ7777Z", "deposit": "10"}
+
+
+def test_the_demo_does_not_accept_new_clients(demo, db):
+    """Whatever a visitor typed would be shown to every other visitor."""
+    client, count = signed_in(demo), "SELECT COUNT(*) FROM user"
+    before = db.value(count)
+    response = client.post("/clients/open", data=NEW_CLIENT)
+    assert response.status_code == 403 and "off in the public demo" in response.text
+    assert db.value(count) == before
+    page = client.get("/clients").text
+    assert "/clients/open" not in page and "/clients/funds" in page
+
+
+NOTE = "Sample data, resets every hour"
+REPO = 'href="https://github.com/brinx04/MarginDesk"'
+PAGES = ("/", "/orders", "/portfolio", "/clients", "/clients/101", "/risk", "/reconciliation",
+         "/analytics", "/lab", "/no-such-page")
+
+
+def test_every_demo_page_says_it_is_sample_data_and_links_to_the_code(demo):
+    client = signed_in(demo)
+    texts = {page: client.get(page).text for page in PAGES}
+    texts["/login"] = demo.test_client().get("/login").text
+    for page, text in texts.items():
+        assert NOTE in text and REPO in text, page
+
+
+def test_a_private_installation_does_not_claim_to_reset(web):
+    text = web.get("/").text
+    assert NOTE not in text and REPO in text
 
 
 def test_short_passwords_are_refused(db):

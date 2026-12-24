@@ -58,6 +58,11 @@ Correctness did not vary at all:
 
 - Every failure in the old code was a deadlock. The server counted 854 to 1,040 deadlocks per
   run with 50 clients, and none in any run of the new code.
+- **The wrong accounts were not a concurrency problem.** The old settlement released margin at
+  the sale value instead of at cost and never posted profit or loss to cash, so any sale at a
+  changed price left the account wrong. It happened with 1 client too, while 50 clients trading at
+  fixed prices added no wrong account. The lock order fixed the deadlocks; the new settlement
+  fixed the accounts.
 - The two accounts wrong without price changes come from the old sample data. The new code
   is checked on more points (9) than the old code could be.
 
