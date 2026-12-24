@@ -30,6 +30,8 @@ class Config:
 
     DEMO_LOGIN = flag("DEMO_LOGIN")
     TRUST_PROXY = flag("TRUST_PROXY")
+    # Header in which a CDN passes on the visitor's address. Empty means: not behind one.
+    CLIENT_IP_HEADER = os.getenv("CLIENT_IP_HEADER", "")
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

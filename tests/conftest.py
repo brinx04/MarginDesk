@@ -37,7 +37,7 @@ os.environ.update(
     # and procedures fails here.
     DB_USER="margindesk_test", DB_PASSWORD="app-under-test",
     SECRET_KEY="tests-only", FLASK_DEBUG="0", DEMO_LOGIN="0", COOKIE_SECURE="0",
-    TRUST_PROXY="0")
+    TRUST_PROXY="0", CLIENT_IP_HEADER="")
 
 _ids = itertools.count(1)
 
