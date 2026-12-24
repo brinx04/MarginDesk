@@ -40,7 +40,8 @@
       <span class="panel-aside">
         cash ₹{{ meta.cash_bal|inr0 }} ·
         blocked ₹{{ meta.margin_used|inr0 }} ·
-        free ₹{{ meta.avail_margin|inr0 }}
+        free ₹{{ meta.avail_margin|inr0 }} ·
+        realised {{ meta.realized_pnl|signed(0) }}
       </span>
     </div>
     <div class="panel-body tight table-scroll">

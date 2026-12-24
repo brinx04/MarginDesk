@@ -1,6 +1,7 @@
 import mysql.connector
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
+from app.money import parse_amount
 from app.services import clients
 
 bp = Blueprint("clients", __name__)
@@ -22,7 +23,7 @@ def open_client():
             phone=request.form["phone"].strip(),
             pan=request.form["pan"].strip().upper(),
             risk=request.form.get("risk", "MEDIUM"),
-            deposit=float(request.form.get("deposit") or 0),
+            deposit=parse_amount(request.form.get("deposit") or "0"),
         )
         flash(f"Client onboarded — account {account_id} opened with demat and ledger.",
               "success")
@@ -37,7 +38,7 @@ def open_client():
 def funds():
     try:
         account_id = int(request.form["account_id"])
-        amount = float(request.form["amount"])
+        amount = parse_amount(request.form["amount"])
         direction = request.form["direction"]
         if direction == "DEPOSIT":
             clients.deposit(account_id, amount)

@@ -11,7 +11,8 @@ def index():
     firm = db.query_one("""
         SELECT SUM(cash_bal)       AS total_cash,
                SUM(margin_used)    AS total_used,
-               SUM(avail_margin)   AS total_avail
+               SUM(avail_margin)   AS total_avail,
+               SUM(realized_pnl)   AS total_realized
         FROM ledger_account
     """)
     book = db.query_one("""
@@ -40,5 +41,5 @@ def index():
 @bp.route("/market/tick", methods=["POST"])
 def tick():
     market.tick()
-    flash("Market tick applied — prices moved, positions marked to market.", "success")
+    flash("Market tick applied — prices moved.", "success")
     return redirect(url_for("dashboard.index"))

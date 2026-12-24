@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Reconciliation · MarginDesk{% endblock %}
+
+{% macro diff(value) %}<td class="num {{ 'loss' if value else 'gain' }}">{{ value|inr }}</td>{% endmacro %}
+
+{% block content %}
+{% set bad = rows | selectattr("cash_diff") | list + rows | selectattr("pnl_diff") | list + rows | selectattr("margin_diff") | list %}
+<div class="page-head">
+  <h1>Reconciliation</h1>
+  <div class="sub">Every balance beside the same figure rebuilt from the journal and the open positions.
+    {{ "Every account agrees to the paisa." if not bad else "Some accounts do not agree." }}</div>
+  <div class="rule"></div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <span class="panel-title">{{ rows|length }} accounts</span>
+    <span class="panel-aside">v_reconciliation</span>
+  </div>
+  <div class="panel-body tight table-scroll">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Client</th><th>Cash</th><th>From journal</th><th>Diff</th>
+          <th>Realised P&amp;L</th><th>From journal</th><th>Diff</th>
+          <th>Margin used</th><th>From positions</th><th>Diff</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{{ r.client_name }} <span class="cell-sub">· {{ r.account_id }}</span></td>
+          <td class="num">{{ r.cash_bal|inr }}</td><td class="num">{{ r.journal_cash|inr }}</td>{{ diff(r.cash_diff) }}
+          <td class="num">{{ r.realized_pnl|inr }}</td><td class="num">{{ r.journal_pnl|inr }}</td>{{ diff(r.pnl_diff) }}
+          <td class="num">{{ r.margin_used|inr }}</td><td class="num">{{ r.position_cost|inr }}</td>{{ diff(r.margin_diff) }}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

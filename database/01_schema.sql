@@ -2,7 +2,7 @@
 -- Margin Trading Brokerage Management System
 -- 01_schema.sql  --  tables, keys, constraints, indexes
 --
--- Target: MySQL 8.0+ (InnoDB, CHECK constraints enforced)
+-- Target: MySQL 8.4 LTS (InnoDB, CHECK constraints enforced)
 -- Run order: 01 -> 02 -> 03 -> 04 -> 05, or use scripts/init_db.py
 -- ---------------------------------------------------------------------------
 
@@ -74,21 +74,26 @@ CREATE TABLE demat_account (
     CONSTRAINT fk_demat_user FOREIGN KEY (user_id) REFERENCES user (user_id)
 ) ENGINE=InnoDB AUTO_INCREMENT=201;
 
--- Funds ledger: cash_bal is the deposited capital, margin_used is blocked
--- against open positions, avail_margin = cash_bal - margin_used.
+-- Funds ledger, one row per account. This row is also the account's lock:
+-- everything that changes an account's money or positions locks it first.
+--
+--   cash_bal     = deposits - withdrawals + realised P&L. Negative means the
+--                  client owes the firm (a loss larger than their free cash).
+--   margin_used  = cash blocked against open positions
+--   avail_margin = free margin. Generated, so it cannot disagree with the other
+--                  two. It may be negative, which blocks buying and withdrawing.
 CREATE TABLE ledger_account (
     ledger_id    INT           NOT NULL AUTO_INCREMENT,
     account_id   INT           NOT NULL,
     cash_bal     DECIMAL(15,2) NOT NULL DEFAULT 0.00,
     margin_used  DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-    avail_margin DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+    realized_pnl DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+    avail_margin DECIMAL(15,2) GENERATED ALWAYS AS (cash_bal - margin_used) STORED,
 
     PRIMARY KEY (ledger_id),
     UNIQUE KEY uq_ledger_account (account_id),
     CONSTRAINT fk_ledger_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
-    CONSTRAINT chk_ledger_cash  CHECK (cash_bal     >= 0),
-    CONSTRAINT chk_ledger_used  CHECK (margin_used  >= 0),
-    CONSTRAINT chk_ledger_avail CHECK (avail_margin >= 0)
+    CONSTRAINT chk_ledger_used CHECK (margin_used >= 0)
 ) ENGINE=InnoDB AUTO_INCREMENT=301;
 
 -- ---------------------------------------------------------------------------
@@ -136,6 +141,8 @@ CREATE TABLE orders (
     price      DECIMAL(10,2) NOT NULL,
     status     ENUM('PENDING','EXECUTED','CANCELLED','REJECTED') NOT NULL DEFAULT 'PENDING',
     placed_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    filled_qty   INT         NOT NULL DEFAULT 0,   -- kept by trg_trade_settle
+    last_fill_at DATETIME    NULL,
 
     PRIMARY KEY (order_id),
     KEY idx_orders_account (account_id),
@@ -144,7 +151,8 @@ CREATE TABLE orders (
     CONSTRAINT fk_orders_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
     CONSTRAINT fk_orders_stock   FOREIGN KEY (stock_id)   REFERENCES stock (stock_id),
     CONSTRAINT chk_orders_qty   CHECK (qty > 0),
-    CONSTRAINT chk_orders_price CHECK (price > 0)
+    CONSTRAINT chk_orders_price CHECK (price > 0),
+    CONSTRAINT chk_orders_filled CHECK (filled_qty BETWEEN 0 AND qty)
 ) ENGINE=InnoDB AUTO_INCREMENT=5001;
 
 -- A trade is an execution (fill) of an order. Inserting a trade is what
@@ -164,20 +172,23 @@ CREATE TABLE trade (
 ) ENGINE=InnoDB AUTO_INCREMENT=9001;
 
 -- One row per (account, stock). Maintained exclusively by trg_trade_settle;
--- the application never writes this table directly.
+-- the application never writes this table directly. A closed position is
+-- deleted. The exact cost is stored, not a rounded average: the average is
+-- cost_basis / net_qty, worked out only for display.
 CREATE TABLE position (
     position_id    INT           NOT NULL AUTO_INCREMENT,
     account_id     INT           NOT NULL,
     stock_id       INT           NOT NULL,
     net_qty        INT           NOT NULL,
-    avg_price      DECIMAL(10,2) NOT NULL,
-    unrealized_pnl DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+    cost_basis     DECIMAL(15,2) NOT NULL,
 
     PRIMARY KEY (position_id),
     UNIQUE KEY uq_position_acct_stock (account_id, stock_id),
     KEY idx_position_stock (stock_id),
     CONSTRAINT fk_position_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
-    CONSTRAINT fk_position_stock   FOREIGN KEY (stock_id)   REFERENCES stock (stock_id)
+    CONSTRAINT fk_position_stock   FOREIGN KEY (stock_id)   REFERENCES stock (stock_id),
+    CONSTRAINT chk_position_qty  CHECK (net_qty > 0),
+    CONSTRAINT chk_position_cost CHECK (cost_basis >= 0)
 ) ENGINE=InnoDB AUTO_INCREMENT=601;
 
 -- ---------------------------------------------------------------------------
@@ -199,26 +210,34 @@ CREATE TABLE margin_call (
     CONSTRAINT chk_mcall_amount CHECK (amount > 0)
 ) ENGINE=InnoDB AUTO_INCREMENT=701;
 
+-- Append-only money journal (triggers refuse UPDATE and DELETE). Every change
+-- to cash_bal has a row here, so the ledger can be rebuilt from it.
 CREATE TABLE cash_transaction (
     txn_id     INT           NOT NULL AUTO_INCREMENT,
     account_id INT           NOT NULL,
-    txn_type   ENUM('DEPOSIT','WITHDRAWAL') NOT NULL,
+    txn_type   ENUM('DEPOSIT','WITHDRAWAL','REALISED_PROFIT','REALISED_LOSS') NOT NULL,
     amount     DECIMAL(15,2) NOT NULL,
+    balance_after DECIMAL(15,2) NOT NULL,
+    trade_id   INT           NULL,       -- the sale that produced a profit or loss
     note       VARCHAR(200)  NULL,
     created_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     PRIMARY KEY (txn_id),
     KEY idx_cashtxn_account (account_id),
     CONSTRAINT fk_cashtxn_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),
-    CONSTRAINT chk_cashtxn_amount CHECK (amount > 0)
+    UNIQUE KEY uq_cashtxn_trade (trade_id),
+    CONSTRAINT fk_cashtxn_trade FOREIGN KEY (trade_id) REFERENCES trade (trade_id),
+    CONSTRAINT chk_cashtxn_amount CHECK (amount > 0),
+    CONSTRAINT chk_cashtxn_trade
+        CHECK ((trade_id IS NOT NULL) = (txn_type IN ('REALISED_PROFIT','REALISED_LOSS')))
 ) ENGINE=InnoDB;
 
--- Append-only journal written by the stored procedures and the app.
+-- Append-only record of operations, written by the stored procedures.
 CREATE TABLE audit_log (
     log_id     INT          NOT NULL AUTO_INCREMENT,
-    category   VARCHAR(20)  NOT NULL,   -- ORDER / CASH / RISK / MARKET / CLIENT / LAB
+    category   VARCHAR(20)  NOT NULL,   -- ORDER / CASH / RISK / MARKET / CLIENT
     ref_id     VARCHAR(40)  NULL,       -- id of the row the event refers to
-    status     VARCHAR(20)  NOT NULL,   -- EXECUTED / SUCCESS / FAILED / ROLLED_BACK ...
+    status     VARCHAR(20)  NOT NULL,   -- EXECUTED / CANCELLED / REJECTED / SUCCESS
     message    VARCHAR(500) NOT NULL,
     created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

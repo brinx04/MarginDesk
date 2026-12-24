@@ -39,6 +39,16 @@ def place():
     return redirect(request.form.get("next") or url_for("dashboard.index"))
 
 
+@bp.route("/orders/<int:order_id>/cancel", methods=["POST"])
+def cancel(order_id):
+    try:
+        orders.cancel(order_id)
+        flash(f"Order #{order_id} cancelled.", "success")
+    except mysql.connector.Error as exc:
+        flash(exc.msg, "error")
+    return redirect(url_for("orders.blotter"))
+
+
 @bp.route("/api/price/<int:stock_id>")
 def price(stock_id):
     value = orders.stock_price(stock_id)

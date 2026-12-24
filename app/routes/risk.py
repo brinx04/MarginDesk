@@ -15,6 +15,11 @@ def desk():
                            exposure=risk.sector_exposure())
 
 
+@bp.route("/reconciliation")
+def reconciliation():
+    return render_template("reconciliation.html", rows=risk.reconciliation())
+
+
 @bp.route("/risk/scan", methods=["POST"])
 def scan():
     try:

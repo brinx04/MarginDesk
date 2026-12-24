@@ -24,7 +24,8 @@
       <a href="{{ url_for('orders.blotter') }}"   class="{{ 'active' if request.blueprint == 'orders' }}">Order blotter</a>
       <a href="{{ url_for('portfolio.positions') }}" class="{{ 'active' if request.blueprint == 'portfolio' }}">Portfolio</a>
       <a href="{{ url_for('clients.index') }}"    class="{{ 'active' if request.blueprint == 'clients' }}">Clients</a>
-      <a href="{{ url_for('risk.desk') }}"        class="{{ 'active' if request.blueprint == 'risk' }}">Risk desk</a>
+      <a href="{{ url_for('risk.desk') }}"        class="{{ 'active' if request.endpoint == 'risk.desk' }}">Risk desk</a>
+      <a href="{{ url_for('risk.reconciliation') }}" class="{{ 'active' if request.endpoint == 'risk.reconciliation' }}">Reconciliation</a>
       <a href="{{ url_for('analytics.index') }}"  class="{{ 'active' if request.blueprint == 'analytics' }}">Analytics</a>
       <a href="{{ url_for('lab.index') }}"        class="{{ 'active' if request.blueprint == 'lab' }}">Transaction lab</a>
     </nav>

@@ -40,7 +40,7 @@ def withdraw(account_id, amount):
 def cash_journal(limit=25):
     return db.query("""
         SELECT ct.txn_id, ct.account_id, u.name AS client_name,
-               ct.txn_type, ct.amount, ct.note, ct.created_at
+               ct.txn_type, ct.amount, ct.balance_after, ct.note, ct.created_at
         FROM cash_transaction ct
         JOIN trading_account ta ON ta.account_id = ct.account_id
         JOIN user u             ON u.user_id = ta.user_id
