@@ -14,17 +14,18 @@ USE margin_trading_db;
 -- Clients (user -> trading_account -> demat_account -> ledger_account)
 -- ---------------------------------------------------------------------------
 
+-- Phone and PAN numbers are deliberately not valid ones.
 INSERT INTO user (user_id, name, email, phone, pan_no) VALUES
-    (1,  'Aarav Sharma',   'aarav.sharma@example.com',   '9812045673', 'BQKPS4821F'),
-    (2,  'Priya Nair',     'priya.nair@example.com',     '9873120456', 'AXWPN7304K'),
-    (3,  'Rohan Mehta',    'rohan.mehta@example.com',    '9760231845', 'CLDPM9182J'),
-    (4,  'Sneha Kulkarni', 'sneha.kulkarni@example.com', '9645012783', 'FRTPK5527D'),
-    (5,  'Vikram Rao',     'vikram.rao@example.com',     '9530874216', 'GHYPR8064M'),
-    (6,  'Ananya Iyer',    'ananya.iyer@example.com',    '9418362057', 'JKMPI2748B'),
-    (7,  'Kabir Malhotra', 'kabir.malhotra@example.com', '9307541628', 'LNQPM6193H'),
-    (8,  'Divya Pillai',   'divya.pillai@example.com',   '9286403175', 'MRSPP3856C'),
-    (9,  'Arjun Bose',     'arjun.bose@example.com',     '9174250836', 'NTVPB7412E'),
-    (10, 'Meera Krishnan', 'meera.krishnan@example.com', '9068314527', 'PWXPK1935G');
+    (1, 'Aarav Sharma', 'aarav.sharma@example.com', '0000000001', 'ZZZZZ0001Z'),
+    (2, 'Priya Nair', 'priya.nair@example.com', '0000000002', 'ZZZZZ0002Z'),
+    (3, 'Rohan Mehta', 'rohan.mehta@example.com', '0000000003', 'ZZZZZ0003Z'),
+    (4, 'Sneha Kulkarni', 'sneha.kulkarni@example.com', '0000000004', 'ZZZZZ0004Z'),
+    (5, 'Vikram Rao', 'vikram.rao@example.com', '0000000005', 'ZZZZZ0005Z'),
+    (6, 'Ananya Iyer', 'ananya.iyer@example.com', '0000000006', 'ZZZZZ0006Z'),
+    (7, 'Kabir Malhotra', 'kabir.malhotra@example.com', '0000000007', 'ZZZZZ0007Z'),
+    (8, 'Divya Pillai', 'divya.pillai@example.com', '0000000008', 'ZZZZZ0008Z'),
+    (9, 'Arjun Bose', 'arjun.bose@example.com', '0000000009', 'ZZZZZ0009Z'),
+    (10, 'Meera Krishnan', 'meera.krishnan@example.com', '0000000010', 'ZZZZZ0010Z');
 
 INSERT INTO trading_account (account_id, user_id, status, risk_level) VALUES
     (101, 1,  'ACTIVE', 'MEDIUM'),
@@ -52,29 +53,30 @@ INSERT INTO demat_account (demat_id, user_id, dp_id, bo_id) VALUES
 
 -- Opening capital only; margin_used stays 0 until trades settle through
 -- the triggers below.
-INSERT INTO ledger_account (ledger_id, account_id, cash_bal, margin_used, avail_margin) VALUES
-    (301, 101,  750000.00, 0.00,  750000.00),
-    (302, 102,  500000.00, 0.00,  500000.00),
-    (303, 103, 1200000.00, 0.00, 1200000.00),
-    (304, 104,  400000.00, 0.00,  400000.00),
-    (305, 105,  650000.00, 0.00,  650000.00),
-    (306, 106,  900000.00, 0.00,  900000.00),
-    (307, 107,  350000.00, 0.00,  350000.00),
-    (308, 108,  800000.00, 0.00,  800000.00),
-    (309, 109,  550000.00, 0.00,  550000.00),
-    (310, 110,  300000.00, 0.00,  300000.00);
+INSERT INTO ledger_account (ledger_id, account_id, cash_bal) VALUES
+    (301, 101, 750000.00),
+    (302, 102, 500000.00),
+    (303, 103, 1200000.00),
+    (304, 104, 400000.00),
+    (305, 105, 650000.00),
+    (306, 106, 900000.00),
+    (307, 107, 350000.00),
+    (308, 108, 800000.00),
+    (309, 109, 550000.00),
+    (310, 110, 300000.00);
 
-INSERT INTO cash_transaction (account_id, txn_type, amount, note) VALUES
-    (101, 'DEPOSIT',  750000.00, 'Account opening deposit'),
-    (102, 'DEPOSIT',  500000.00, 'Account opening deposit'),
-    (103, 'DEPOSIT', 1200000.00, 'Account opening deposit'),
-    (104, 'DEPOSIT',  400000.00, 'Account opening deposit'),
-    (105, 'DEPOSIT',  650000.00, 'Account opening deposit'),
-    (106, 'DEPOSIT',  900000.00, 'Account opening deposit'),
-    (107, 'DEPOSIT',  350000.00, 'Account opening deposit'),
-    (108, 'DEPOSIT',  800000.00, 'Account opening deposit'),
-    (109, 'DEPOSIT',  550000.00, 'Account opening deposit'),
-    (110, 'DEPOSIT',  300000.00, 'Account opening deposit');
+INSERT INTO cash_transaction
+    (account_id, txn_type, amount, balance_after, note, created_at) VALUES
+    (101, 'DEPOSIT', 750000.00, 750000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (102, 'DEPOSIT', 500000.00, 500000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (103, 'DEPOSIT', 1200000.00, 1200000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (104, 'DEPOSIT', 400000.00, 400000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (105, 'DEPOSIT', 650000.00, 650000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (106, 'DEPOSIT', 900000.00, 900000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (107, 'DEPOSIT', 350000.00, 350000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (108, 'DEPOSIT', 800000.00, 800000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (109, 'DEPOSIT', 550000.00, 550000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
+    (110, 'DEPOSIT', 300000.00, 300000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY);
 
 -- ---------------------------------------------------------------------------
 -- Market watchlist (NSE equities, prices in INR)
@@ -238,9 +240,6 @@ INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, pl
 INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
     VALUES (9025, 5025, 25, 2852.30, NOW() - INTERVAL 2 DAY);
 
--- Mark all filled orders as executed.
-UPDATE orders SET status = 'EXECUTED' WHERE order_id BETWEEN 5001 AND 5025;
-
 -- A couple of resting / withdrawn orders so the blotter shows every state.
 INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)
     VALUES (5026, 103, 2, 'BUY', 10, 4080.00, 'PENDING', NOW() - INTERVAL 1 DAY);
@@ -265,8 +264,7 @@ INSERT INTO margin_call (call_id, account_id, amount, deadline, status, created_
     VALUES (701, 104, 35000.00, CURDATE() - INTERVAL 12 DAY, 'RESOLVED',
             NOW() - INTERVAL 15 DAY);
 
--- Two market ticks: fills price_history via trigger and marks every
--- position to market.
+-- Two market ticks: fills price_history via trigger.
 CALL sp_tick_prices();
 CALL sp_tick_prices();
 

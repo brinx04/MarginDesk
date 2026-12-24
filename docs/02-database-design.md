@@ -26,9 +26,10 @@ erDiagram
     LEDGER_ACCOUNT {
         int ledger_id PK
         int account_id FK "UNIQUE"
-        decimal cash_bal "CHECK >= 0"
+        decimal cash_bal "negative = client owes"
         decimal margin_used "CHECK >= 0"
-        decimal avail_margin "CHECK >= 0"
+        decimal realized_pnl
+        decimal avail_margin "generated"
     }
     STOCK {
         int stock_id PK
@@ -47,6 +48,7 @@ erDiagram
         decimal price "CHECK > 0"
         enum status "PENDING / EXECUTED / CANCELLED / REJECTED"
         datetime placed_at
+        int filled_qty
     }
     TRADE {
         int trade_id PK
@@ -60,8 +62,7 @@ erDiagram
         int account_id FK "UNIQUE(account,stock)"
         int stock_id FK
         int net_qty
-        decimal avg_price
-        decimal unrealized_pnl
+        decimal cost_basis "exact"
     }
     MARGIN_CALL {
         int call_id PK
@@ -73,8 +74,10 @@ erDiagram
     CASH_TRANSACTION {
         int txn_id PK
         int account_id FK
-        enum txn_type "DEPOSIT / WITHDRAWAL"
+        enum txn_type "DEPOSIT / WITHDRAWAL / REALISED_PROFIT / REALISED_LOSS"
         decimal amount "CHECK > 0"
+        decimal balance_after
+        int trade_id FK
     }
     PRICE_HISTORY {
         bigint price_id PK
@@ -118,9 +121,8 @@ erDiagram
 ## Integrity strategy — three layers
 
 1. **Declarative constraints** (schema): primary/foreign/unique keys plus
-   *named* CHECK constraints (`chk_ledger_avail`, `chk_orders_price`, …).
-   These make invalid financial states unrepresentable regardless of what
-   the application does. Demo A3 relies on this layer alone.
+   *named* CHECK constraints (`chk_position_qty`, `chk_orders_filled`, …)
+   and the generated `avail_margin`. Demo A3 shows this layer alone.
 2. **Triggers** (row-level business rules): `trg_order_validate` refuses
    orders that break margin/holdings rules using `SIGNAL SQLSTATE '45000'`;
    `trg_trade_settle` keeps `position` and `ledger_account` derived state in
@@ -132,14 +134,22 @@ erDiagram
 
 ## Ledger semantics
 
-`avail_margin = cash_bal − margin_used` is the working invariant.
+- A BUY adds its exact cost to the position and blocks that much margin.
+- A SELL removes cost at the average, releases that much margin, and posts the
+  profit or loss to cash and to the `cash_transaction` journal.
+- `avail_margin` is a generated column: `cash_bal - margin_used`.
+- `trade`, `cash_transaction` and `audit_log` are append-only: triggers refuse
+  `UPDATE` and `DELETE`.
 
-- A BUY fill blocks `qty × price` (margin at cost, 1× leverage).
-- A SELL fill releases `qty × sale price`. Because release is at sale value
-  while the position's cost basis drops at average cost, **realised P&L flows
-  into free margin** — after a profitable sell, `margin_used` is deliberately
-  lower than the cost basis of what remains. This mirrors how a cash ledger
-  actually behaves and is asserted by the seed's consistency checks.
+These hold after every committed transaction and are checked at the end of every
+test run by replaying all trades ([decision 3](decisions/0003-accounting-model.md)):
+
+    cash_bal    = deposits - withdrawals + realised P&L
+    margin_used = cost of the open positions
+
+Every operation on an account locks its `ledger_account` row first, then the
+order, then the position. The triggers take the same locks, so inserting orders
+and trades without the procedures is just as safe.
 
 ## Maintenance margin rule
 
@@ -156,6 +166,6 @@ Beyond primary keys: every foreign key column used in joins
 (`orders.account_id`, `orders.stock_id`, `trade.order_id`,
 `position.stock_id`, `margin_call.account_id`), the blotter filter column
 (`orders.status`, `margin_call.status`), the price journal's composite
-`(stock_id, captured_at)`, and `audit_log(category, created_at)` for the
-lab's trail view. Unique keys on `email`, `phone`, `pan_no`, `symbol` and
+`(stock_id, captured_at)`, and separate indexes on
+`audit_log.category` and `audit_log.created_at`. Unique keys on `email`, `phone`, `pan_no`, `symbol` and
 `(account_id, stock_id)` double as constraints and fast lookups.

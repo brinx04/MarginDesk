@@ -36,6 +36,11 @@ def sector_exposure():
     return db.query("SELECT * FROM v_sector_exposure ORDER BY market_value DESC")
 
 
+def reconciliation():
+    """Ledger figures beside the same figures rebuilt; differences must be 0."""
+    return db.query("SELECT * FROM v_reconciliation ORDER BY account_id")
+
+
 def scan():
     """Run the maintenance sweep; returns the number of new calls raised."""
     result = db.call_proc("sp_scan_margin_calls", (0,))

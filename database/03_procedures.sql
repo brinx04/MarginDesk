@@ -3,12 +3,13 @@
 -- 03_procedures.sql  --  transactional operations exposed to the application
 --
 -- sp_place_order          atomic order placement + execution
+-- sp_cancel_order         cancel a resting order
 -- sp_open_client          onboard user / trading / demat / ledger in one txn
 -- sp_cash_deposit         add funds, journal the movement
 -- sp_cash_withdraw        remove funds (only from free margin)
 -- sp_scan_margin_calls    raise calls where maintenance margin is breached
 -- sp_resolve_margin_call  close a call (resolve or liquidate)
--- sp_tick_prices          simulated market move + mark-to-market
+-- sp_tick_prices          simulated market move
 --
 -- Every procedure that writes uses an EXIT HANDLER so a failure anywhere
 -- rolls the whole unit back and re-raises the original error (RESIGNAL).
@@ -17,6 +18,7 @@
 USE margin_trading_db;
 
 DROP PROCEDURE IF EXISTS sp_place_order;
+DROP PROCEDURE IF EXISTS sp_cancel_order;
 DROP PROCEDURE IF EXISTS sp_open_client;
 DROP PROCEDURE IF EXISTS sp_cash_deposit;
 DROP PROCEDURE IF EXISTS sp_cash_withdraw;
@@ -28,13 +30,10 @@ DELIMITER $$
 
 -- ---------------------------------------------------------------------------
 -- Place and execute an order as one atomic unit:
---   lock ledger row -> resolve execution price from stock.current_price
---   -> insert order (validation trigger fires)
---   -> insert trade (settlement trigger fires) -> mark executed -> audit.
--- The FOR UPDATE lock serialises concurrent orders on the same account,
--- which is exactly the lost-update fix demonstrated in the transaction lab.
--- The caller never supplies a price: execution happens at the market price
--- the simulated feed says, and that price is returned via p_price.
+--   lock ledger row -> read the live price -> insert order (validation trigger)
+--   -> insert trade (settlement trigger) -> audit.
+-- The caller never supplies a price; the fill price is returned in p_price.
+-- A refused order is rolled back and then recorded in audit_log.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_place_order (
     IN  p_account_id INT,
@@ -45,22 +44,33 @@ CREATE PROCEDURE sp_place_order (
     OUT p_price      DECIMAL(10,2)
 )
 BEGIN
+    DECLARE v_locked INT;
+    DECLARE v_state  CHAR(5);
+    DECLARE v_error  VARCHAR(400);
+
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
+        GET DIAGNOSTICS CONDITION 1 v_state = RETURNED_SQLSTATE, v_error = MESSAGE_TEXT;
         ROLLBACK;
+        IF v_state = '45000' THEN
+            INSERT INTO audit_log (category, ref_id, status, message)
+            VALUES ('ORDER', p_account_id, 'REJECTED',
+                    CONCAT(p_side, ' ', p_qty, ' x stock #', p_stock_id,
+                           ' for account ', p_account_id, ': ', v_error));
+            COMMIT;
+        END IF;
         RESIGNAL;
     END;
 
     START TRANSACTION;
 
     -- Serialise on the account's ledger row.
-    SELECT ledger_id INTO @dummy
+    SELECT ledger_id INTO v_locked
     FROM ledger_account
     WHERE account_id = p_account_id
     FOR UPDATE;
 
-    -- Execution price is the live market price, read inside the transaction
-    -- (FOR SHARE so a concurrent sp_tick_prices cannot move it mid-order).
+    -- FOR SHARE, so a concurrent sp_tick_prices cannot move it mid-order.
     SELECT current_price INTO p_price
     FROM stock
     WHERE stock_id = p_stock_id
@@ -71,22 +81,60 @@ BEGIN
             SET MESSAGE_TEXT = 'Order rejected: unknown stock';
     END IF;
 
-    INSERT INTO orders (account_id, stock_id, side, qty, price, status)
-    VALUES (p_account_id, p_stock_id, p_side, p_qty, p_price, 'PENDING');
+    INSERT INTO orders (account_id, stock_id, side, qty, price)
+    VALUES (p_account_id, p_stock_id, p_side, p_qty, p_price);
 
     SET p_order_id = LAST_INSERT_ID();
 
     INSERT INTO trade (order_id, qty, price)
     VALUES (p_order_id, p_qty, p_price);
 
-    UPDATE orders
-    SET status = 'EXECUTED'
-    WHERE order_id = p_order_id;
-
     INSERT INTO audit_log (category, ref_id, status, message)
     VALUES ('ORDER', p_order_id, 'EXECUTED',
             CONCAT(p_side, ' ', p_qty, ' x stock #', p_stock_id,
                    ' @ ', p_price, ' for account ', p_account_id));
+
+    COMMIT;
+END$$
+
+-- ---------------------------------------------------------------------------
+-- Cancel what is left of a resting order. Fills already made stay.
+-- ---------------------------------------------------------------------------
+CREATE PROCEDURE sp_cancel_order (
+    IN p_order_id INT
+)
+BEGIN
+    DECLARE v_account_id INT;
+    DECLARE v_locked     INT;
+    DECLARE v_status     VARCHAR(20);
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT account_id INTO v_account_id FROM orders WHERE order_id = p_order_id;
+
+    SELECT ledger_id INTO v_locked
+    FROM ledger_account
+    WHERE account_id = v_account_id
+    FOR UPDATE;
+
+    SELECT status INTO v_status FROM orders WHERE order_id = p_order_id FOR UPDATE;
+
+    IF v_status IS NULL OR v_status <> 'PENDING' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Only a pending order can be cancelled';
+    END IF;
+
+    UPDATE orders SET status = 'CANCELLED' WHERE order_id = p_order_id;
+
+    INSERT INTO audit_log (category, ref_id, status, message)
+    VALUES ('ORDER', p_order_id, 'CANCELLED',
+            CONCAT('Order ', p_order_id, ' cancelled for account ', v_account_id));
 
     COMMIT;
 END$$
@@ -133,12 +181,12 @@ BEGIN
             CONCAT('IN30', LPAD(p_user_id, 4, '0')),
             CONCAT('BO',   LPAD(p_account_id, 6, '0')));
 
-    INSERT INTO ledger_account (account_id, cash_bal, margin_used, avail_margin)
-    VALUES (p_account_id, p_deposit, 0.00, p_deposit);
+    INSERT INTO ledger_account (account_id, cash_bal)
+    VALUES (p_account_id, p_deposit);
 
     IF p_deposit > 0 THEN
-        INSERT INTO cash_transaction (account_id, txn_type, amount, note)
-        VALUES (p_account_id, 'DEPOSIT', p_deposit, 'Account opening deposit');
+        INSERT INTO cash_transaction (account_id, txn_type, amount, balance_after, note)
+        VALUES (p_account_id, 'DEPOSIT', p_deposit, p_deposit, 'Account opening deposit');
     END IF;
 
     INSERT INTO audit_log (category, ref_id, status, message)
@@ -150,7 +198,7 @@ BEGIN
 END$$
 
 -- ---------------------------------------------------------------------------
--- Funds in. Ledger is locked, cash and free margin rise together.
+-- Funds in. Always accepted, including from a suspended client who owes money.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_cash_deposit (
     IN p_account_id INT,
@@ -158,7 +206,6 @@ CREATE PROCEDURE sp_cash_deposit (
 )
 BEGIN
     DECLARE v_cash DECIMAL(15,2);
-    DECLARE v_used DECIMAL(15,2);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -173,7 +220,7 @@ BEGIN
 
     START TRANSACTION;
 
-    SELECT cash_bal, margin_used INTO v_cash, v_used
+    SELECT cash_bal INTO v_cash
     FROM ledger_account
     WHERE account_id = p_account_id
     FOR UPDATE;
@@ -184,12 +231,11 @@ BEGIN
     END IF;
 
     UPDATE ledger_account
-    SET cash_bal     = v_cash + p_amount,
-        avail_margin = (v_cash + p_amount) - v_used
+    SET cash_bal = cash_bal + p_amount
     WHERE account_id = p_account_id;
 
-    INSERT INTO cash_transaction (account_id, txn_type, amount, note)
-    VALUES (p_account_id, 'DEPOSIT', p_amount, 'Client deposit');
+    INSERT INTO cash_transaction (account_id, txn_type, amount, balance_after, note)
+    VALUES (p_account_id, 'DEPOSIT', p_amount, v_cash + p_amount, 'Client deposit');
 
     INSERT INTO audit_log (category, ref_id, status, message)
     VALUES ('CASH', p_account_id, 'SUCCESS',
@@ -199,16 +245,16 @@ BEGIN
 END$$
 
 -- ---------------------------------------------------------------------------
--- Funds out. Only free (unblocked) margin can leave the ledger.
+-- Funds out. Only free (unblocked) margin of an active account can leave.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_cash_withdraw (
     IN p_account_id INT,
     IN p_amount     DECIMAL(15,2)
 )
 BEGIN
-    DECLARE v_cash  DECIMAL(15,2);
-    DECLARE v_used  DECIMAL(15,2);
-    DECLARE v_avail DECIMAL(15,2);
+    DECLARE v_cash   DECIMAL(15,2);
+    DECLARE v_avail  DECIMAL(15,2);
+    DECLARE v_status VARCHAR(20);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -223,7 +269,7 @@ BEGIN
 
     START TRANSACTION;
 
-    SELECT cash_bal, margin_used, avail_margin INTO v_cash, v_used, v_avail
+    SELECT cash_bal, avail_margin INTO v_cash, v_avail
     FROM ledger_account
     WHERE account_id = p_account_id
     FOR UPDATE;
@@ -233,18 +279,26 @@ BEGIN
             SET MESSAGE_TEXT = 'No ledger found for this account';
     END IF;
 
+    SELECT status INTO v_status
+    FROM trading_account
+    WHERE account_id = p_account_id;
+
+    IF v_status <> 'ACTIVE' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Withdrawal rejected: account is not active';
+    END IF;
+
     IF v_avail < p_amount THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Withdrawal rejected: amount exceeds free margin';
     END IF;
 
     UPDATE ledger_account
-    SET cash_bal     = v_cash - p_amount,
-        avail_margin = (v_cash - p_amount) - v_used
+    SET cash_bal = cash_bal - p_amount
     WHERE account_id = p_account_id;
 
-    INSERT INTO cash_transaction (account_id, txn_type, amount, note)
-    VALUES (p_account_id, 'WITHDRAWAL', p_amount, 'Client withdrawal');
+    INSERT INTO cash_transaction (account_id, txn_type, amount, balance_after, note)
+    VALUES (p_account_id, 'WITHDRAWAL', p_amount, v_cash - p_amount, 'Client withdrawal');
 
     INSERT INTO audit_log (category, ref_id, status, message)
     VALUES ('CASH', p_account_id, 'SUCCESS',
@@ -378,8 +432,9 @@ BEGIN
 END$$
 
 -- ---------------------------------------------------------------------------
--- Simulated market tick: every stock drifts within +/-1.5%, the price
--- journal fills up via trigger, and open positions are marked to market.
+-- Simulated market tick: every stock drifts within +/-1.5% and the price
+-- journal fills up via trigger. Unrealised P&L is not stored: the views work it
+-- out from the current price, so a tick never touches a client's rows.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_tick_prices ()
 BEGIN
@@ -395,12 +450,8 @@ BEGIN
     SET current_price = GREATEST(
             ROUND(current_price * (1 + (RAND() * 0.03 - 0.015)), 2), 1.00);
 
-    UPDATE position p
-    JOIN stock s ON s.stock_id = p.stock_id
-    SET p.unrealized_pnl = ROUND((s.current_price - p.avg_price) * p.net_qty, 2);
-
     INSERT INTO audit_log (category, ref_id, status, message)
-    VALUES ('MARKET', NULL, 'SUCCESS', 'Price tick applied; positions marked to market');
+    VALUES ('MARKET', NULL, 'SUCCESS', 'Price tick applied');
 
     COMMIT;
 END$$

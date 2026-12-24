@@ -90,8 +90,8 @@
               <td class="num {{ 'loss' if l.avail_margin < l.maintenance_req }}">₹{{ l.avail_margin|inr0 }}</td>
               <td>
                 <div class="meter">
-                  <span class="{{ 'hot' if l.utilisation_pct > 75 else ('ok' if l.utilisation_pct < 40 else '') }}"
-                        style="width:{{ [l.utilisation_pct or 0, 100]|min }}%"></span>
+                  <span class="{{ 'hot' if (l.utilisation_pct or 0) > 75 else ('ok' if (l.utilisation_pct or 0) < 40 else '') }}"
+                        style="width:{{ [[l.utilisation_pct or 0, 0]|max, 100]|min }}%"></span>
                 </div>
                 <div class="cell-sub num">{{ l.utilisation_pct or 0 }}%</div>
               </td>

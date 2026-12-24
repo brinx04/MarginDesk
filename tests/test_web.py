@@ -1,7 +1,8 @@
 import pytest
 from conftest import bug, in_parallel
 
-PAGES = ["/", "/orders", "/portfolio", "/clients", "/risk", "/analytics", "/lab"]
+PAGES = ["/", "/orders", "/portfolio", "/clients", "/risk", "/reconciliation",
+         "/analytics", "/lab"]
 
 
 @pytest.mark.parametrize("page", PAGES)
@@ -38,13 +39,21 @@ def test_funds_form_moves_money(web, db):
     assert float(db.ledger(account)["cash_bal"]) == 150.25
 
 
-@bug("new", "utilisation is NULL when cash is zero")
+@pytest.mark.parametrize("amount", ["nan", "inf", "1e5", "-5", "0.001", "", "0", "1" * 14])
+def test_bad_amounts_never_reach_the_ledger(web, db, amount):
+    account = db.client(100)
+    web.post("/clients/funds", data={
+        "account_id": account, "amount": amount, "direction": "DEPOSIT"})
+    assert db.ledger(account)["cash_bal"] == 100
+
+
+def test_reconciliation_page_agrees(web):
+    assert "Every account agrees" in web.get("/reconciliation").text
+
+
 def test_risk_page_survives_an_account_with_no_cash(web, db):
-    account = db.client(0)
-    try:
-        assert web.get("/risk").status_code == 200
-    finally:
-        db.call("sp_cash_deposit", account, 1)  # keep the other tests independent
+    db.client(0)
+    assert web.get("/risk").status_code == 200
 
 
 @bug("new", "the connection pool raises instead of waiting")

@@ -14,15 +14,5 @@ def watchlist():
 
 
 def tick():
-    """One simulated market tick: prices drift, positions get marked."""
+    """One simulated market tick: prices drift."""
     db.call_proc("sp_tick_prices")
-
-
-def recent_ticks(limit=30):
-    return db.query("""
-        SELECT ph.captured_at, s.symbol, ph.price
-        FROM price_history ph
-        JOIN stock s ON s.stock_id = ph.stock_id
-        ORDER BY ph.price_id DESC
-        LIMIT %s
-    """, (limit,))

@@ -18,17 +18,18 @@ The interesting logic lives in `database/`, not in Python:
   cannot enter the book unless the account is active, a BUY fits inside free
   margin, and a SELL is covered by holdings. Bypassing the app changes nothing.
 - **`trg_trade_settle`** (AFTER INSERT on `trade`) — a fill atomically upserts
-  the position with a weighted-average cost and blocks/releases ledger margin
-  in the same transaction as the trade row.
+  the position at exact average cost, blocks or releases ledger margin, and posts
+  realised profit or loss to cash and to an append-only journal, all in the same
+  transaction as the trade row.
 - **`trg_stock_price_history`** — every price change is journaled.
-- **Named CHECK constraints** keep quantities positive and the ledger
-  non-negative; the lab deliberately runs into them.
-- **Seven stored procedures** (`sp_place_order`, `sp_open_client`,
+- **Named CHECK constraints** keep quantities and prices positive, and free margin
+  is a generated column, so it cannot disagree with cash and margin used.
+- **Eight stored procedures** (`sp_place_order`, `sp_cancel_order`, `sp_open_client`,
   `sp_cash_deposit`, `sp_cash_withdraw`, `sp_scan_margin_calls`,
   `sp_resolve_margin_call`, `sp_tick_prices`) wrap every multi-statement
   operation in a transaction with `SELECT ... FOR UPDATE` serialisation and
   rollback-on-error handlers.
-- **Five views** (`v_portfolio`, `v_account_overview`, `v_order_blotter`,
+- **Six views** (`v_reconciliation`, `v_portfolio`, `v_account_overview`, `v_order_blotter`,
   `v_sector_exposure`, `v_open_margin_calls`) form the reporting layer.
 
 A detail worth knowing: the seed script inserts only clients, cash and stocks
@@ -125,9 +126,8 @@ docs/                  requirements, design, implementation notes, lab guide
 ## Notes and simplifications
 
 - One price per stock, moved by a random-walk procedure — there is no real
-  market feed, and no order matching engine: orders fill at their limit price.
-- Margin is blocked at cost (1× leverage) and released at sale value, so
-  realised P&L flows back into free margin.
+  market feed, and no order matching engine: orders fill in full at the live price.
+- Margin is blocked and released at cost (1× leverage).
 - Liquidating a margin call suspends the account rather than force-selling
   the book.
 - Single-user back-office: authentication is out of scope.

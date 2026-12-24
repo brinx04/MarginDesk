@@ -64,8 +64,10 @@ def check(conn):
         "SELECT account_id, SUM(CASE txn_type WHEN 'DEPOSIT' THEN amount "
         "WHEN 'WITHDRAWAL' THEN -amount ELSE 0 END) AS net "
         "FROM cash_transaction GROUP BY account_id")}
-    held = {(r["account_id"], r["stock_id"]): r["net_qty"] for r in rows(
-        "SELECT account_id, stock_id, net_qty FROM position")}
+    held = {(r["account_id"], r["stock_id"]): (r["net_qty"], r["cost_basis"]) for r in rows(
+        "SELECT account_id, stock_id, net_qty, cost_basis FROM position")}
+    journal = rows("SELECT account_id, txn_type, amount, balance_after "
+                   "FROM cash_transaction ORDER BY txn_id")
     overfilled = rows("SELECT o.order_id FROM orders o JOIN trade t USING (order_id) "
                       "GROUP BY o.order_id, o.qty HAVING SUM(t.qty) > o.qty")
     duplicate_calls = rows("SELECT account_id FROM margin_call WHERE status = 'OPEN' "
@@ -76,19 +78,32 @@ def check(conn):
     blocked = defaultdict(Decimal)
     for (account, _), amount in cost.items():
         blocked[account] += amount
-    expected_held = {k: q for k, q in qty.items() if q}
+    expected_held = {k: (q, cost[k]) for k, q in qty.items() if q}
+
+    balance, wrong_balance = defaultdict(Decimal), set()
+    for j in journal:
+        sign = 1 if j["txn_type"] in ("DEPOSIT", "REALISED_PROFIT") else -1
+        balance[j["account_id"]] += sign * j["amount"]
+        if balance[j["account_id"]] != j["balance_after"]:
+            wrong_balance.add(j["account_id"])
 
     return {
         "cash = deposits - withdrawals + realised P&L": [
             row["account_id"] for row in ledgers
             if row["cash_bal"] != deposits.get(row["account_id"], 0) + realised[row["account_id"]]],
+        "cash = sum of the journal": [
+            row["account_id"] for row in ledgers if row["cash_bal"] != balance[row["account_id"]]],
+        "every journal row has the right running balance": sorted(wrong_balance),
+        "realised P&L matches the trades": [
+            row["account_id"] for row in ledgers
+            if row["realized_pnl"] != realised[row["account_id"]]],
         "margin used = cost of open positions": [
             row["account_id"] for row in ledgers
             if row["margin_used"] != blocked[row["account_id"]]],
         "free margin = cash - margin used": [
             row["account_id"] for row in ledgers
             if row["avail_margin"] != row["cash_bal"] - row["margin_used"]],
-        "positions match the trades": sorted(
+        "positions (shares and cost) match the trades": sorted(
             {k[0] for k in expected_held.keys() | held.keys()
              if expected_held.get(k) != held.get(k)}),
         "no order is overfilled": [r["order_id"] for r in overfilled],
