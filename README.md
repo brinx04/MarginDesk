@@ -1,36 +1,46 @@
 # MarginDesk
 
-A margin trading brokerage back-office built around a MySQL 8 database that
-does the heavy lifting itself. Orders are validated by triggers, settlement
-is a trigger, money movement goes through stored procedures, and a built-in
-**transaction lab** demonstrates ACID properties and concurrency anomalies on
-two real database connections — locks genuinely block, dirty reads genuinely
-happen.
+[![CI](https://github.com/brinx04/MarginDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/brinx04/MarginDesk/actions/workflows/ci.yml)
 
-The Flask app on top is deliberately thin: it renders what the database
-already guarantees.
+The back office of a simulated margin broker, built around MySQL 8.4. Clients put up
+part of the price of a share and borrow the rest; the firm must know at any moment
+what each client owns, owes and may still spend, while orders, price changes and
+margin scans happen at once.
+
+The rules live in the database, so no caller can skip them. The Flask app on top only
+reads views and calls procedures, and its database user can do nothing else.
+
+**Measured** against the original version, on one laptop with MySQL on a RAM disk
+([method, ranges and what did not help](docs/RESULTS.md)):
+
+| | Before | After |
+|---|---|---|
+| Accounts wrong after 50 clients trade during price changes and margin scans | 102 of 110 | 0 of 110 |
+| Orders lost to deadlocks in that test | 4.5% | 0% |
+| Orders per second in that test | 2,258 | 4,011 |
+| Dashboard with a million orders and trades | 2,022 ms | 6.9 ms |
+
+After 250,000 random operations from 50 clients, with 541 liquidations among them, all 110
+accounts passed all 9 accounting checks.
 
 ## What the database enforces
 
 The interesting logic lives in `database/`, not in Python:
 
-- **`trg_order_validate`** (BEFORE INSERT on `orders`) — an order physically
-  cannot enter the book unless the account is active, the initial margin of a
-  BUY fits inside free margin, and a SELL is covered by holdings. Bypassing the app changes nothing.
-- **`trg_trade_settle`** (AFTER INSERT on `trade`) — a fill atomically upserts
-  the position at exact average cost, blocks or releases ledger margin, and posts
-  realised profit or loss to cash and to an append-only journal, all in the same
-  transaction as the trade row.
-- **`trg_stock_price_history`** — every price change is journaled.
-- **Named CHECK constraints** keep quantities and prices positive, and free margin
+- **`trg_order_validate`** (before insert on `orders`): an order cannot enter the book
+  unless the account is active, a BUY's initial margin fits inside free margin, and a
+  SELL is covered by holdings. Bypassing the app changes nothing.
+- **`trg_trade_settle`** (after insert on `trade`): a fill updates the position at exact
+  cost, blocks or releases margin, and posts realised profit or loss to cash and to
+  the journal, in the same transaction as the trade.
+- **Append-only records**: triggers refuse to change or delete rows of `trade`,
+  `cash_transaction` and `audit_log`.
+- **Constraints**: named CHECKs keep quantities and prices positive, and free margin
   is a generated column, so it cannot disagree with cash and margin used.
-- **Eight stored procedures** (`sp_place_order`, `sp_cancel_order`, `sp_open_client`,
-  `sp_cash_deposit`, `sp_cash_withdraw`, `sp_scan_margin_calls`,
-  `sp_resolve_margin_call`, `sp_tick_prices`) wrap every multi-statement
-  operation in a transaction with `SELECT ... FOR UPDATE` serialisation and
-  rollback-on-error handlers.
-- **Six views** (`v_reconciliation`, `v_portfolio`, `v_account_overview`, `v_order_blotter`,
-  `v_sector_exposure`, `v_open_margin_calls`) form the reporting layer.
+- **Procedures** wrap each operation in one transaction that locks the account first
+  and rolls back on any error.
+- **Margin calls**: an account is called when its equity falls below 25% of its
+  holdings. Liquidation sells only what is needed to get back to the initial 50%.
 
 A detail worth knowing: the seed script inserts only clients, cash and stocks
 directly. Every position and every blocked rupee is produced by **replaying
@@ -54,10 +64,9 @@ erDiagram
     ORDERS ||--o{ TRADE : "fills as"
 ```
 
-Twelve tables: `user`, `trading_account`, `demat_account`, `ledger_account`,
-`stock`, `orders`, `trade`, `position`, `margin_call`, `cash_transaction`,
-`price_history`, `audit_log`. Full column detail in
-[docs/02-database-design.md](docs/02-database-design.md).
+The diagram shows the twelve business tables except `audit_log`. Four `lab_*` tables
+hold the transaction lab's private rows and `app_user` holds the sign-ins. Every column
+is described in [the database design](docs/02-database-design.md).
 
 ## The transaction lab
 
@@ -70,24 +79,52 @@ on a client's account. See the [lab guide](docs/04-transaction-lab.md).
 
 ## Running it
 
-Requires Python 3.10+ and MySQL 8.0+.
+### With Docker
+
+Needs Docker with Compose, and Python 3 for one script that writes random passwords
+to `.env`. On Windows use `python` instead of `python3`.
 
 ```console
-git clone <this repo>
-cd margindesk
-python -m venv .venv
-.venv\Scripts\activate          # Windows   (source .venv/bin/activate on unix)
-pip install -r requirements.txt
-
-copy .env.example .env          # then put your MySQL password in .env
-
-python scripts/init_db.py       # schema + triggers + procedures + views + seed
-python run.py                   # http://127.0.0.1:5000
+git clone https://github.com/brinx04/MarginDesk.git
+cd MarginDesk
+python3 scripts/make_env.py
+docker compose up -d --build --wait
+docker compose run --rm setup python scripts/add_user.py alice --role OPERATOR
 ```
 
-`scripts/init_db.py --drop` rebuilds from nothing; `--no-seed` skips the
-sample book. The SQL files also run unchanged in Workbench or the CLI, in
-numeric order.
+The last command asks for a password. Then sign in at <http://127.0.0.1:8000>. To skip
+sign-in on your own machine, set `DEMO_LOGIN=1` in `.env` and run `docker compose up -d` again.
+
+### With your own MySQL
+
+Needs Python 3.10+ and MySQL 8.4 or 8.0 (the tests pass on 8.4.13 and 8.0.46).
+
+```console
+git clone https://github.com/brinx04/MarginDesk.git
+cd MarginDesk
+python -m venv .venv
+.venv\Scripts\activate                       # Windows; elsewhere: source .venv/bin/activate
+pip install -r requirements.txt
+python scripts/make_env.py                   # then set DB_ADMIN_USER and DB_ADMIN_PASSWORD in .env
+python scripts/init_db.py                    # tables, triggers, procedures, views, sample data
+python scripts/add_user.py alice --role OPERATOR
+python run.py                                # http://127.0.0.1:5000
+```
+
+`init_db.py --drop` deletes the database and rebuilds it. Without it the script refuses to
+touch a database that has tables.
+
+## Tests
+
+```console
+docker compose -f compose.dev.yml up -d --wait
+pip install -r requirements-dev.txt
+pytest
+```
+
+They run on a real MySQL server, as the app's limited user. They cover every trigger
+and procedure, real sessions racing on real locks, a real deadlock that the app retries,
+and every route's access rules. The run ends by replaying all trades and comparing each account.
 
 ## Project layout
 
@@ -98,14 +135,16 @@ database/            the actual DBMS project
   03_procedures.sql    transactional operations (the app's write API)
   04_views.sql         reporting layer
   05_seed.sql          book built by replaying trades through the triggers
-  analytics.sql        query library (mirrors the Analytics page)
+  analytics.sql        the Analytics page's queries (a test keeps them equal)
   demos/               ACID / concurrency scripts for two CLI sessions
 app/
   routes/              one blueprint per page
   services/            SQL lives here, not in the routes
   templates/ static/   server-rendered UI, one stylesheet, no frameworks
-scripts/init_db.py     bootstrap runner (handles DELIMITER blocks)
-docs/                  requirements, design, implementation notes, lab guide
+scripts/               database setup, users, account checker, smoke test
+load/                  load tests and their raw results
+tests/                 run against a real MySQL
+docs/                  design, decisions, results, deployment
 ```
 
 ## Pages
@@ -133,9 +172,19 @@ docs/                  requirements, design, implementation notes, lab guide
 - House margin rates are 50% initial and 25% maintenance, stored per stock. There is
   no interest on the loan, short selling or fees
   ([margin model](docs/decisions/0004-margin-model.md)).
-- Single-user back-office: authentication is out of scope.
+- Two roles, viewer and operator. Clients do not sign in; this is the broker's side.
+- One MySQL server and one app process.
 
 Docs: [requirements](docs/01-requirements.md) ·
 [database design](docs/02-database-design.md) ·
 [implementation notes](docs/03-implementation-notes.md) ·
-[transaction lab guide](docs/04-transaction-lab.md)
+[transaction lab](docs/04-transaction-lab.md) ·
+[running a public demo](docs/05-deploy.md) ·
+[measured results](docs/RESULTS.md) ·
+decisions: [testing](docs/decisions/0001-test-on-real-mysql.md),
+[lab](docs/decisions/0002-lab-has-its-own-tables.md),
+[accounting](docs/decisions/0003-accounting-model.md),
+[margin](docs/decisions/0004-margin-model.md),
+[concurrency](docs/decisions/0005-concurrency.md),
+[security](docs/decisions/0006-security.md),
+[tuning](docs/decisions/0007-tuning.md)
