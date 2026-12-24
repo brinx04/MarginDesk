@@ -17,8 +17,8 @@ the tests.
 | 4 | Leverage and liquidation; scan rewritten account by account, which removes the deadlock | done |
 | 5 | Concurrency: safe retries, duplicate-order protection, connection pool | done |
 | 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | done |
-| 7 | Docker | next |
-| 8 | Load tests and tuning, 100,000-operation run | |
+| 7 | Docker | done |
+| 8 | Load tests and tuning, 100,000-operation run | next |
 | 9 | Demo with scheduled reset (hosting needs the owner's approval) | |
 | 10 | README, `docs/INTERVIEW.md` | |
 
@@ -44,7 +44,7 @@ the tests.
 | B4 | Savepoint demo uses one session, not two | Confirmed. Only B1 to B3 use two sessions. | docs: 2 |
 | C1 | No login, no CSRF, open redirect | Confirmed. | 6 |
 | C2 | Runs as root with debug on | Confirmed in `.env.example`. | 6 |
-| C3 | No tests, CI or Docker | Confirmed. | tests and CI: 1 |
+| C3 | No tests, CI or Docker | Confirmed. | 1, 7 |
 | C4 | README says fills are at the limit price | Confirmed. Orders fill at the live price. | 3 |
 
 ## Findings from this audit

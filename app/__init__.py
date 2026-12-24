@@ -3,6 +3,7 @@
 from datetime import date
 from uuid import uuid4
 
+import mysql.connector
 from flask import Flask, g, render_template
 from flask_wtf.csrf import CSRFError
 
@@ -48,6 +49,15 @@ def create_app():
         metrics.count("server_errors")
         return render_template("error.html", title="Busy",
                                message="Too many visitors at once. Please try again."), 503
+
+    @app.errorhandler(mysql.connector.Error)
+    def database_unavailable(exc):
+        # Restarting, or the demo data is being rebuilt.
+        metrics.count("server_errors")
+        app.logger.error("database error %s: %s", exc.errno, exc.msg)
+        return render_template("error.html", title="Back in a moment",
+                               message="The database is not available right now. "
+                                       "Please reload in a few seconds."), 503
 
     @app.errorhandler(CSRFError)
     def stale_form(exc):

@@ -121,9 +121,9 @@
               <td class="num cell-sub">{{ a.dp_id }}/{{ a.bo_id }}</td>
               <td><span class="tag tag-{{ a.risk_level|lower }}">{{ a.risk_level }}</span></td>
               <td>{{ status_tag(a.status) }}</td>
-              <td class="num">₹{{ a.cash_bal|inr0 }}</td>
+              <td class="num">{{ a.cash_bal|rupees(0) }}</td>
               <td class="num">₹{{ a.margin_used|inr0 }}</td>
-              <td class="num">₹{{ a.free_margin|inr0 }}</td>
+              <td class="num">{{ a.free_margin|rupees(0) }}</td>
               <td class="num">{{ a.open_positions }}</td>
             </tr>
             {% endfor %}
@@ -152,7 +152,7 @@
                 <span class="tag {{ 'tag-buy' if j.txn_type in ('DEPOSIT', 'REALISED_PROFIT') else 'tag-sell' }}">{{ j.txn_type | replace('_', ' ') }}</span>
               </td>
               <td class="num">₹{{ j.amount|inr }}</td>
-              <td class="num">₹{{ j.balance_after|inr }}</td>
+              <td class="num">{{ j.balance_after|rupees }}</td>
               <td class="cell-sub" style="text-align:left">{{ j.note }}</td>
               <td class="num cell-sub">{{ j.created_at|dt_short }}</td>
             </tr>

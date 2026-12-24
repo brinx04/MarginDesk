@@ -1,0 +1,8 @@
+# Only what the Dockerfiles copy. Everything else, above all .env, stays out.
+*
+!app
+!database
+!scripts
+!run.py
+!requirements*.txt
+**/__pycache__
