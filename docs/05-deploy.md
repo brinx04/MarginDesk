@@ -45,7 +45,8 @@ visitor's address for rate limits from `CF-Connecting-IP`, not from `X-Forwarded
 
 If MySQL or the app stops, the container stops and Render starts a new one. A reset takes
 `/health` down for a few seconds (6 in a local test with the free plan's 0.1 CPU and 512 MB);
-Render restarts a service only after 60 seconds.
+Render restarts a service only after 60 seconds. A reset that fails is logged and tried again
+after 15 seconds.
 
 To run the same container locally, over plain HTTP:
 
