@@ -66,17 +66,25 @@ Correctness did not vary at all:
 `load/orders.py --label soak --operations 250000 --profiles everything --clients 50 --runs 1`,
 new code, one run, `soak.json`. Fifty clients pick at random among orders, deposits,
 withdrawals, margin scans and closing margin calls, on small borrowed accounts, while
-another session moves prices by up to 35% about ten times a second.
+another session moves prices by up to 45% about ten times a second, and sometimes
+crashes them by half or more. Commit `2d97655`.
 
 | | |
 |---|---|
-| Operations | 250,000 in 52.6 s |
-| Orders executed | 95,090 |
-| Deposits and withdrawals made | 53,327 |
-| Correctly refused by a rule | 89,356 |
-| Margin calls liquidated / resolved | 97 / 13 (2 of the calls come from the sample data) |
+| Operations | 250,000 in 70.0 s |
+| Orders executed | 107,316 |
+| Deposits and withdrawals made | 43,357 |
+| Correctly refused by a rule | 87,806 |
+| Margin calls liquidated / resolved | 541 / 155 (2 of the calls come from the sample data) |
+| Liquidations that left the client in debt | 266 |
 | Errors and deadlocks | 0 |
 | **Accounts failing any of 9 accounting checks** | **0 of 110** |
+
+An earlier run with milder prices also passed, but never put a client in debt. CI's
+randomised test then found two bugs in exactly that case: liquidating after the client had
+sold everything failed, and an account in debt was called again by every scan. Both are
+fixed, and the prices now crash. The comparison above ran before that fix, which changes only
+the scan's filter and the liquidation loop.
 
 ## A million orders and trades
 
