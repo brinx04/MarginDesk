@@ -16,3 +16,22 @@ services:
       interval: 2s
       timeout: 3s
       retries: 60
+
+  # Only for load/: data on a RAM disk, so that stalls of a laptop's disk do not
+  # hide the effect of locks and queries. Everything is lost when it stops.
+  #   docker compose -f compose.dev.yml --profile load up -d --wait db-load
+  db-load:
+    profiles: [load]
+    image: mysql:8.4
+    command: --max-connections=300
+    environment:
+      MYSQL_ROOT_PASSWORD: margindesk-test
+    tmpfs:
+      - /var/lib/mysql:size=2500m
+    ports:
+      - "127.0.0.1:3318:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -uroot -pmargindesk-test -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60

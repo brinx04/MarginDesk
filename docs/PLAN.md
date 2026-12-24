@@ -11,12 +11,12 @@ the tests.
 
 | # | Topic | Status |
 |---|-------|--------|
-| 1 | Tests, CI, load scripts | done; baseline of the unchanged code still to be measured on a quiet machine |
+| 1 | Tests, CI, load scripts | done; baseline in [RESULTS.md](RESULTS.md) |
 | 2 | Lab isolation (moved ahead of accounting: the lab writes the columns that accounting locks down) | done |
 | 3 | Accounting: exact cost, realised P&L, fill checks, append-only journal | done |
 | 4 | Leverage and liquidation; scan rewritten account by account, which removes the deadlock | done |
-| 5 | Concurrency: safe retries, duplicate-order protection, connection pool | next |
-| 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | |
+| 5 | Concurrency: safe retries, duplicate-order protection, connection pool | done |
+| 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | next |
 | 7 | Docker | |
 | 8 | Load tests and tuning, 100,000-operation run | |
 | 9 | Demo with scheduled reset (hosting needs the owner's approval) | |
@@ -54,7 +54,7 @@ the tests.
 | Direct inserts can overspend | Two sessions each bought 60,000 on a 100,000 account; the settlement trigger reads the ledger without a lock. | 3 |
 | Fills are not checked against orders | An order for 1 share took two fills of 500, and a cancelled order can fill. | 3 |
 | A client with no cash breaks `/risk` for everyone | 500 error: utilisation is NULL. | 3 |
-| The connection pool fails instead of waiting | 46 of 60 dashboard requests failed with 20 parallel clients. | |
+| The connection pool fails instead of waiting | 46 of 60 dashboard requests failed with 20 parallel clients. | 5 |
 | Average cost is rounded | Margin drifts from cost: 251.02 against 251.00. | 3 |
 | `init_db.py` ignored `DB_NAME` and wiped data without `--drop` | The SQL files name the database themselves. | 1 |
 | Audit gaps | Rejected orders leave no record, `audit_log` rows can be edited, pending orders cannot be cancelled. | 3 |

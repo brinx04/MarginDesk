@@ -1,6 +1,8 @@
 """Order placement and blotter queries."""
 
-from app import db
+import time
+
+from app import db, metrics
 
 
 def blotter(side=None, status=None, limit=200):
@@ -25,18 +27,18 @@ def recent(limit=8):
         (limit,))
 
 
-def place(account_id, stock_id, side, qty):
+def place(account_id, stock_id, side, qty, limit_price=None, client_key=None):
     """Execute an order through sp_place_order at the live market price.
 
-    The client never chooses the price: sp_place_order reads
-    stock.current_price inside its transaction and returns what it filled at.
-    All validation (active account, margin, holdings) lives in the database:
-    trg_order_validate raises a SIGNAL that surfaces here as an error.
-    Returns (order_id, executed_price).
+    All validation (active account, margin, holdings, limit) lives in the
+    database and surfaces here as an error. Repeating a client_key returns the
+    first order instead of trading twice. Returns (order_id, executed_price).
     """
-    result = db.call_proc("sp_place_order",
-                          (account_id, stock_id, side, qty, 0, 0))
-    return result[4], result[5]  # OUT p_order_id, OUT p_price
+    begun = time.perf_counter()
+    result = db.call_proc("sp_place_order", (
+        account_id, stock_id, side, qty, limit_price, client_key, 0, 0))
+    metrics.order_took((time.perf_counter() - begun) * 1000)
+    return result[6], result[7]  # OUT p_order_id, OUT p_price
 
 
 def cancel(order_id):

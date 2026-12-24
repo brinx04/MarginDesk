@@ -12,7 +12,7 @@
 <div class="cols cols-sidebar">
 
   <div class="stack">
-    {{ order_ticket(ticket_accounts, watchlist, url_for('orders.blotter')) }}
+    {{ order_ticket(ticket_accounts, watchlist, url_for('orders.blotter'), new_request_id()) }}
   </div>
 
   <div class="panel">
