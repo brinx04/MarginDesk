@@ -24,6 +24,9 @@ MySQL root user with Flask's debugger on.
 - **Headers:** a content security policy without inline scripts, no framing, no
   sniffing, and HSTS when served over HTTPS.
 
+- **Visitor addresses** for rate limits come from the proxy. Behind Cloudflare that is
+  `CF-Connecting-IP`, switched on by `CLIENT_IP_HEADER` and ignored otherwise.
+
 **Trade-offs**
 
 - Views and procedures run with their creator's rights. That is what makes the

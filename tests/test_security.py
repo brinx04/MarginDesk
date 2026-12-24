@@ -169,6 +169,31 @@ def test_password_guessing_is_slowed_down(protected):
     assert codes == [200] * 10 + [429]
 
 
+def sign_in_as(protected, address, times):
+    """Failed sign-ins from one visitor behind Cloudflare; returns the last status."""
+    client = protected.test_client()
+    form = {"username": "viewer", "password": "guess", "csrf_token": token(client, "/login")}
+    for _ in range(times):
+        response = client.post("/login", data=form, headers={"CF-Connecting-IP": address})
+    return response.status_code
+
+
+def test_each_visitor_behind_cloudflare_has_their_own_limit(protected, monkeypatch):
+    monkeypatch.setitem(protected.config, "CLIENT_IP_HEADER", "CF-Connecting-IP")
+    assert sign_in_as(protected, "203.0.113.1", 11) == 429
+    assert sign_in_as(protected, "203.0.113.2", 1) == 200
+    # One IPv6 visitor has a whole /64 to pick addresses from.
+    assert sign_in_as(protected, "2001:db8:0:1::1", 11) == 429
+    assert sign_in_as(protected, "2001:db8:0:1::2", 1) == 429
+    assert sign_in_as(protected, "2001:db8:0:2::1", 1) == 200
+
+
+def test_the_address_header_is_ignored_unless_configured(protected):
+    """Without Cloudflare in front, anyone could send it to escape the limit."""
+    assert sign_in_as(protected, "203.0.113.1", 10) == 200
+    assert sign_in_as(protected, "203.0.113.2", 1) == 429
+
+
 def test_headers_and_no_inline_scripts(web):
     response = web.get("/")
     csp = response.headers["Content-Security-Policy"]

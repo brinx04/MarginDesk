@@ -39,6 +39,8 @@ fi
 
 while sleep "${RESET_EVERY_SECONDS:-3600}"; do rebuild; done &
 
+# Render is behind Cloudflare; without this, all visitors would share one rate limit.
+export CLIENT_IP_HEADER=CF-Connecting-IP
 SECRET_KEY=$(random) DEMO_LOGIN=1 COOKIE_SECURE=${COOKIE_SECURE:-1} TRUST_PROXY=1 DB_POOL_SIZE=8 \
   /venv/bin/gunicorn --bind "0.0.0.0:${PORT:-8000}" --workers 1 --threads 8 --timeout 120 \
   --worker-tmp-dir /dev/shm --access-logfile - run:app &
