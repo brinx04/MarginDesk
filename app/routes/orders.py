@@ -1,6 +1,7 @@
 import mysql.connector
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
+from app.money import parse_amount
 from app.services import clients, market, orders
 
 bp = Blueprint("orders", __name__)
@@ -29,7 +30,11 @@ def place():
         if side not in ("BUY", "SELL"):
             raise ValueError("side must be BUY or SELL")
 
-        order_id, price = orders.place(account_id, stock_id, side, qty)
+        limit = request.form.get("limit_price")
+        order_id, price = orders.place(
+            account_id, stock_id, side, qty,
+            limit_price=parse_amount(limit) if limit else None,
+            client_key=request.form.get("client_key") or None)
         flash(f"Order #{order_id} executed — {side} {qty} @ {price:.2f}.", "success")
     except mysql.connector.Error as exc:
         flash(exc.msg, "error")
