@@ -32,9 +32,12 @@ SERVER = {
 # Set before app.config is imported; load_dotenv never overrides these,
 # so a developer's own .env database is out of reach.
 os.environ.update(
-    DB_HOST=SERVER["host"], DB_PORT=str(SERVER["port"]), DB_USER=SERVER["user"],
-    DB_PASSWORD=SERVER["password"], DB_NAME=DB_NAME,
-    SECRET_KEY="tests-only", FLASK_DEBUG="0")
+    DB_HOST=SERVER["host"], DB_PORT=str(SERVER["port"]), DB_NAME=DB_NAME,
+    # The app runs as the limited user, so a page that needs more than views
+    # and procedures fails here.
+    DB_USER="margindesk_test", DB_PASSWORD="app-under-test",
+    SECRET_KEY="tests-only", FLASK_DEBUG="0", DEMO_LOGIN="0", COOKIE_SECURE="0",
+    TRUST_PROXY="0")
 
 _ids = itertools.count(1)
 
@@ -128,6 +131,7 @@ def built_database():
     import init_db
     conn = mysql.connector.connect(**SERVER, autocommit=True)
     init_db.build(conn, DB_NAME, drop=True, log=lambda *_: None)
+    init_db.create_app_user(conn, DB_NAME, os.environ["DB_USER"], os.environ["DB_PASSWORD"])
     conn.close()
     yield
     # Whatever the tests did, every account must still reconcile.
@@ -161,13 +165,23 @@ def db(session):
 def app(built_database):
     from app import create_app
     app = create_app()
-    app.config["PROPAGATE_EXCEPTIONS"] = False
+    # CSRF and rate limits have their own tests in test_security.py.
+    app.config.update(PROPAGATE_EXCEPTIONS=False, WTF_CSRF_ENABLED=False)
+    from app.security import limiter
+    limiter.enabled = False
     return app
+
+
+def signed_in(app, role="OPERATOR"):
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session.update(username="tester", role=role)
+    return client
 
 
 @pytest.fixture
 def web(app):
-    return app.test_client()
+    return signed_in(app)
 
 
 def in_parallel(functions):

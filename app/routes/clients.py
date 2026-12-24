@@ -1,10 +1,20 @@
+import re
+
 import mysql.connector
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from app.errors import user_message
 from app.money import parse_amount
 from app.services import clients
 
 bp = Blueprint("clients", __name__)
+
+
+def valid(pattern, text, message):
+    text = text.strip()
+    if not re.fullmatch(pattern, text):
+        raise ValueError(message)
+    return text
 
 
 @bp.route("/clients")
@@ -29,15 +39,16 @@ def open_client():
         user_id, account_id = clients.open_client(
             name=request.form["name"].strip(),
             email=request.form["email"].strip().lower(),
-            phone=request.form["phone"].strip(),
-            pan=request.form["pan"].strip().upper(),
+            phone=valid(r"[0-9]{10}", request.form["phone"], "phone must be 10 digits"),
+            pan=valid(r"[A-Z]{5}[0-9]{4}[A-Z]", request.form["pan"].upper(),
+                      "PAN must look like ABCDE1234F"),
             risk=request.form.get("risk", "MEDIUM"),
             deposit=parse_amount(request.form.get("deposit") or "0"),
         )
         flash(f"Client onboarded — account {account_id} opened with demat and ledger.",
               "success")
     except mysql.connector.Error as exc:
-        flash(exc.msg, "error")
+        flash(user_message(exc), "error")
     except (KeyError, ValueError) as exc:
         flash(f"Invalid client details: {exc}", "error")
     return redirect(url_for("clients.index"))
@@ -56,7 +67,7 @@ def funds():
             clients.withdraw(account_id, amount)
             flash(f"Withdrew {amount:,.2f} from account {account_id}.", "success")
     except mysql.connector.Error as exc:
-        flash(exc.msg, "error")
+        flash(user_message(exc), "error")
     except (KeyError, ValueError) as exc:
         flash(f"Invalid funds request: {exc}", "error")
     return redirect(url_for("clients.index"))

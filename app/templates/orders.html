@@ -53,6 +53,7 @@
             <td>{{ status_tag(o.status) }}
               {% if o.status == 'PENDING' %}
               <form method="post" action="{{ url_for('orders.cancel', order_id=o.order_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                 <button class="btn btn-quiet btn-sm" type="submit">Cancel</button>
               </form>
               {% endif %}

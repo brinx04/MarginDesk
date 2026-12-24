@@ -1,6 +1,7 @@
 import mysql.connector
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
+from app.errors import user_message
 from app.money import parse_amount
 from app.services import clients, market, orders
 
@@ -29,6 +30,8 @@ def place():
         qty = int(request.form["qty"])
         if side not in ("BUY", "SELL"):
             raise ValueError("side must be BUY or SELL")
+        if qty < 1:
+            raise ValueError("quantity must be at least 1")
 
         limit = request.form.get("limit_price")
         order_id, price = orders.place(
@@ -37,11 +40,14 @@ def place():
             client_key=request.form.get("client_key") or None)
         flash(f"Order #{order_id} executed — {side} {qty} @ {price:.2f}.", "success")
     except mysql.connector.Error as exc:
-        flash(exc.msg, "error")
+        flash(user_message(exc), "error")
     except (KeyError, ValueError) as exc:
         flash(f"Invalid order input: {exc}", "error")
 
-    return redirect(request.form.get("next") or url_for("dashboard.index"))
+    # Only pages that show the ticket, never an address from the form.
+    pages = {url_for("orders.blotter"), url_for("dashboard.index")}
+    target = request.form.get("next")
+    return redirect(target if target in pages else url_for("dashboard.index"))
 
 
 @bp.route("/orders/<int:order_id>/cancel", methods=["POST"])
@@ -50,7 +56,7 @@ def cancel(order_id):
         orders.cancel(order_id)
         flash(f"Order #{order_id} cancelled.", "success")
     except mysql.connector.Error as exc:
-        flash(exc.msg, "error")
+        flash(user_message(exc), "error")
     return redirect(url_for("orders.blotter"))
 
 

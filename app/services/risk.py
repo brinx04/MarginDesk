@@ -8,16 +8,8 @@ def open_calls():
 
 
 def call_history(limit=20):
-    return db.query("""
-        SELECT mc.call_id, mc.account_id, u.name AS client_name,
-               mc.amount, mc.deadline, mc.status, mc.created_at
-        FROM margin_call mc
-        JOIN trading_account ta ON ta.account_id = mc.account_id
-        JOIN user u             ON u.user_id = ta.user_id
-        WHERE mc.status <> 'OPEN'
-        ORDER BY mc.created_at DESC
-        LIMIT %s
-    """, (limit,))
+    return db.query("SELECT * FROM v_margin_calls WHERE status <> 'OPEN' "
+                    "ORDER BY created_at DESC LIMIT %s", (limit,))
 
 
 def leverage_table():

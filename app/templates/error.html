@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ title }}</h1>
+  <div class="sub">{{ message }}</div>
+  <div class="rule"></div>
+</div>
+<p><a href="{{ url_for('dashboard.index') }}">Back to the dashboard</a></p>
+{% endblock %}

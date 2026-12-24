@@ -13,6 +13,7 @@ CREATE DATABASE IF NOT EXISTS margin_trading_db
 USE margin_trading_db;
 
 -- Drop in reverse dependency order so the script is rerunnable.
+DROP TABLE IF EXISTS app_user;
 DROP TABLE IF EXISTS lab_run;
 DROP TABLE IF EXISTS lab_trade;
 DROP TABLE IF EXISTS lab_order;
@@ -315,4 +316,16 @@ CREATE TABLE lab_run (
 
     PRIMARY KEY (run_id),
     KEY idx_labrun_time (created_at)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------------
+-- People who may sign in. Added with scripts/add_user.py; none are seeded.
+-- ---------------------------------------------------------------------------
+CREATE TABLE app_user (
+    username      VARCHAR(50)  NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role          ENUM('VIEWER','OPERATOR') NOT NULL DEFAULT 'VIEWER',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (username)
 ) ENGINE=InnoDB;

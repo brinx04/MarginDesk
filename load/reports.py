@@ -83,7 +83,11 @@ def main():
     from app import create_app
     from app.services import analytics, orders
     app = create_app()
+    from app.security import limiter
+    limiter.enabled = False
     web = app.test_client()
+    with web.session_transaction() as session:
+        session.update(username="load", role="OPERATOR")
 
     def page(url):
         assert web.get(url).status_code == 200, url

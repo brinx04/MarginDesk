@@ -1,6 +1,7 @@
 import mysql.connector
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
+from app.errors import user_message
 from app.services import risk
 
 bp = Blueprint("risk", __name__)
@@ -34,7 +35,7 @@ def scan():
             flash("Maintenance sweep complete — no account is below requirement.",
                   "success")
     except mysql.connector.Error as exc:
-        flash(exc.msg, "error")
+        flash(user_message(exc), "error")
     return redirect(url_for("risk.desk"))
 
 
@@ -47,5 +48,5 @@ def close_call(call_id, action):
         risk.close_call(call_id, action.upper())
         flash(f"Margin call #{call_id}: {action.lower()} applied.", "success")
     except mysql.connector.Error as exc:
-        flash(exc.msg, "error")
+        flash(user_message(exc), "error")
     return redirect(url_for("risk.desk"))

@@ -36,6 +36,7 @@
         <span class="status-pill status-idle">not run</span>
         {% endif %}
         <form method="post" action="{{ url_for('lab.run', code=d.code) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
           <button class="btn btn-sm {{ 'btn-sell' if d.tone == 'red' else ('btn-buy' if d.tone == 'green' else '') }}"
                   type="submit">Run</button>
         </form>
