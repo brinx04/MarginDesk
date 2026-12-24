@@ -64,6 +64,7 @@ services:
       DEMO_LOGIN: ${DEMO_LOGIN:-0}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
       TRUST_PROXY: ${TRUST_PROXY:-0}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
     depends_on:
       setup: {condition: service_completed_successfully}
 
