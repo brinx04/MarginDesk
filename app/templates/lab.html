@@ -5,9 +5,9 @@
 <div class="page-head">
   <h1>Transaction lab</h1>
   <div class="sub">
-    ACID and concurrency, demonstrated on the live database. Two-session demos open two
-    real MySQL connections — locks genuinely block, dirty reads genuinely happen.
-    Demos that commit clean up after themselves.
+    ACID and concurrency on a real MySQL server. Two-session demos open two real
+    connections, so locks genuinely block and dirty reads genuinely happen. Every run
+    uses its own private ledger, never a client's.
   </div>
   <div class="rule"></div>
 </div>
@@ -80,46 +80,45 @@
         <div class="verdict {{ r.status }}">
           <b>{{ r.headline }}</b>
           {{ r.detail }}
-          <div class="meta">ran at {{ r.ran_at }} · {{ r.elapsed_ms }} ms · results persisted to audit_log</div>
+          <div class="meta">ran at {{ r.ran_at }} · {{ r.elapsed_ms }} ms · this is the exact SQL that ran</div>
         </div>
       </div>
 
       {% else %}
-      <div class="empty">Not run in this session yet. Hit <b>Run</b> to execute it against the live database.</div>
+      <div class="empty">You have not run this one yet. Press <b>Run</b> to execute it.</div>
       {% endif %}
     </div>
   </details>
   {% endfor %}
 {% endfor %}
 
-<div class="lab-section">Lab audit trail</div>
+<div class="lab-section">Recent runs</div>
 <div class="panel">
   <div class="panel-head">
-    <span class="panel-title">audit_log — category LAB</span>
-    <span class="panel-aside">latest {{ audit|length }}</span>
+    <span class="panel-title">By all visitors</span>
+    <span class="panel-aside">latest {{ recent|length }}</span>
   </div>
   <div class="panel-body tight table-scroll">
-    {% if audit %}
+    {% if recent %}
     <table class="grid">
-      <thead><tr><th>#</th><th>Demo</th><th>Status</th><th>Message</th><th>When</th></tr></thead>
+      <thead><tr><th>Demo</th><th>Status</th><th>Message</th><th>When</th></tr></thead>
       <tbody>
-        {% for a in audit %}
+        {% for a in recent %}
         <tr>
-          <td class="num cell-sub">{{ a.log_id }}</td>
-          <td class="num cell-main">{{ a.ref_id }}</td>
+          <td class="num cell-main">{{ a.code }}</td>
           <td>
-            <span class="tag {{ 'tag-buy' if a.status in ('COMMITTED',) else ('tag-pending' if a.status == 'ROLLED_BACK' else 'tag-sell') }}">
-              {{ a.status }}
+            <span class="tag {{ 'tag-buy' if a.status in ('committed', 'prevented') else ('tag-pending' if a.status == 'rolled_back' else 'tag-sell') }}">
+              {{ a.status | replace('_', ' ') | upper }}
             </span>
           </td>
-          <td class="cell-sub" style="text-align:left">{{ a.message }}</td>
+          <td class="cell-sub" style="text-align:left">{{ a.headline }}</td>
           <td class="num cell-sub">{{ a.created_at|dt_short }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
     {% else %}
-    <div class="empty">Nothing yet — every demo run writes a row here.</div>
+    <div class="empty">Nothing yet — every demo run adds a row here.</div>
     {% endif %}
   </div>
 </div>
