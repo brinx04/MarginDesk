@@ -43,3 +43,18 @@ jobs:
       - run: python3 scripts/smoke_test.py
       - if: failure()
         run: docker compose logs --tail 100
+
+  # The single container that serves the public demo, with the free plan's limits.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t margindesk-demo -f Dockerfile.demo .
+      - run: >
+          docker run -d --name demo --cpus 0.1 --memory 512m
+          -e COOKIE_SECURE=0 -p 8000:8000 margindesk-demo
+      - run: timeout 180 bash -c 'until curl -fsS localhost:8000/health; do sleep 2; done'
+      - run: python3 scripts/smoke_test.py
+      - if: failure()
+        run: docker logs --tail 100 demo
