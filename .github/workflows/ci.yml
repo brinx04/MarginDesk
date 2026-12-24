@@ -29,3 +29,17 @@ jobs:
       - run: pytest
       - if: failure()
         run: docker compose -f compose.dev.yml logs --tail 100
+
+  # What the README tells a new user to do, then a click through the result.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/make_env.py
+      - run: docker compose up -d --build --wait
+        env:
+          DEMO_LOGIN: "1"
+      - run: python3 scripts/smoke_test.py
+      - if: failure()
+        run: docker compose logs --tail 100
