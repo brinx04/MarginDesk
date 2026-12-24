@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_tag, pnl, pnl_pct %}
+{% block title %}Account {{ a.account_id }} · MarginDesk{% endblock %}
+
+{% macro line(name, value, why) %}
+<tr><td class="cell-main">{{ name }}</td><td class="num">₹{{ value|inr }}</td>
+  <td class="cell-sub" style="text-align:left">{{ why }}</td></tr>
+{% endmacro %}
+
+{% block content %}
+{% set cushion = a.equity - a.maintenance_req %}
+<div class="page-head">
+  <h1>{{ a.client_name }}</h1>
+  <div class="sub">Margin statement for account {{ a.account_id }} {{ status_tag(a.status) }}</div>
+  <div class="rule"></div>
+</div>
+
+<div class="stack">
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">
+        {% if not a.open_positions %}No open positions
+        {% elif cushion >= 0 %}₹{{ cushion|inr }} above a margin call
+        {% else %}₹{{ (-cushion)|inr }} below the maintenance requirement{% endif %}
+      </span>
+      <span class="panel-aside">v_account_overview</span>
+    </div>
+    <div class="panel-body tight table-scroll">
+      <table class="grid">
+        <tbody>
+          {{ line("Cash", a.cash_bal, "Deposits less withdrawals, plus realised profit and loss. Negative means the client owes the firm.") }}
+          {{ line("Realised P&L", a.realized_pnl, "From shares already sold. Included in cash.") }}
+          {{ line("Market value", a.market_value, "What the open positions are worth at the latest price.") }}
+          {{ line("Unrealised P&L", a.unrealized_pnl, "Market value less what the positions cost.") }}
+          {{ line("Equity", a.equity, "Cash plus unrealised P&L: what would be left if everything were sold now.") }}
+          {{ line("Borrowed from the firm", a.loan, "The part of the cost that the client's cash does not cover.") }}
+          {{ line("Margin blocked", a.margin_used, "The client's own money tied up in the positions.") }}
+          {{ line("Free to spend or withdraw", a.free_margin, "Cash less margin blocked, less any unrealised loss.") }}
+          {{ line("Maintenance requirement", a.maintenance_req, "If equity falls below this, the account gets a margin call.") }}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if positions %}
+  <div class="panel">
+    <div class="panel-head"><span class="panel-title">Open positions</span></div>
+    <div class="panel-body tight table-scroll">
+      <table class="grid">
+        <thead><tr><th>Stock</th><th>Qty</th><th>Avg cost</th><th>LTP</th><th>Cost</th><th>Value</th><th>P&amp;L</th><th>%</th></tr></thead>
+        <tbody>
+          {% for p in positions %}
+          <tr>
+            <td class="cell-main">{{ p.symbol }}</td><td class="num">{{ p.net_qty }}</td>
+            <td class="num">{{ p.avg_price|inr }}</td><td class="num">{{ p.current_price|inr }}</td>
+            <td class="num">₹{{ p.invested_value|inr0 }}</td><td class="num">₹{{ p.market_value|inr0 }}</td>
+            <td>{{ pnl(p.unrealized_pnl) }}</td><td>{{ pnl_pct(p.pnl_pct) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

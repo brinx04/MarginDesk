@@ -63,7 +63,7 @@ INSERT INTO ledger_account (ledger_id, account_id, cash_bal) VALUES
     (307, 107, 350000.00),
     (308, 108, 800000.00),
     (309, 109, 550000.00),
-    (310, 110, 300000.00);
+    (310, 110, 225000.00);
 
 INSERT INTO cash_transaction
     (account_id, txn_type, amount, balance_after, note, created_at) VALUES
@@ -76,7 +76,7 @@ INSERT INTO cash_transaction
     (107, 'DEPOSIT', 350000.00, 350000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
     (108, 'DEPOSIT', 800000.00, 800000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
     (109, 'DEPOSIT', 550000.00, 550000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY),
-    (110, 'DEPOSIT', 300000.00, 300000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY);
+    (110, 'DEPOSIT', 225000.00, 225000.00, 'Account opening deposit', NOW() - INTERVAL 10 DAY);
 
 -- ---------------------------------------------------------------------------
 -- Market watchlist (NSE equities, prices in INR)
@@ -207,38 +207,13 @@ INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, pl
 INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
     VALUES (9019, 5019, 30, 1041.00, NOW() - INTERVAL 3 DAY);
 
--- Meera Krishnan (110): deliberately over-leveraged on a small ledger.
--- After these fills her free margin sits far below the 25% maintenance
--- requirement, so sp_scan_margin_calls at the bottom raises a call.
+-- Meera Krishnan (110): borrowed heavily to buy one stock, which then fell by a
+-- third. Her equity is below the maintenance requirement, so the sweep at the
+-- bottom raises a margin call.
 INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)
-    VALUES (5020, 110, 6, 'BUY', 60, 809.50, 'PENDING', NOW() - INTERVAL 8 DAY);
+    VALUES (5020, 110, 10, 'BUY', 90, 4980.00, 'PENDING', NOW() - INTERVAL 8 DAY);
 INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
-    VALUES (9020, 5020, 60, 809.50, NOW() - INTERVAL 8 DAY);
-
-INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)
-    VALUES (5021, 110, 11, 'BUY', 70, 253.10, 'PENDING', NOW() - INTERVAL 7 DAY);
-INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
-    VALUES (9021, 5021, 70, 253.10, NOW() - INTERVAL 7 DAY);
-
-INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)
-    VALUES (5022, 110, 7, 'BUY', 55, 1040.20, 'PENDING', NOW() - INTERVAL 6 DAY);
-INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
-    VALUES (9022, 5022, 55, 1040.20, NOW() - INTERVAL 6 DAY);
-
-INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)
-    VALUES (5023, 110, 9, 'BUY', 90, 550.75, 'PENDING', NOW() - INTERVAL 5 DAY);
-INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
-    VALUES (9023, 5023, 90, 550.75, NOW() - INTERVAL 5 DAY);
-
-INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)
-    VALUES (5024, 110, 5, 'BUY', 30, 1187.90, 'PENDING', NOW() - INTERVAL 4 DAY);
-INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
-    VALUES (9024, 5024, 30, 1187.90, NOW() - INTERVAL 4 DAY);
-
-INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)
-    VALUES (5025, 110, 1, 'BUY', 25, 2852.30, 'PENDING', NOW() - INTERVAL 2 DAY);
-INSERT INTO trade (trade_id, order_id, qty, price, executed_at)
-    VALUES (9025, 5025, 25, 2852.30, NOW() - INTERVAL 2 DAY);
+    VALUES (9020, 5020, 90, 4980.00, NOW() - INTERVAL 8 DAY);
 
 -- A couple of resting / withdrawn orders so the blotter shows every state.
 INSERT INTO orders (order_id, account_id, stock_id, side, qty, price, status, placed_at)

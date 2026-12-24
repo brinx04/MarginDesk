@@ -5,7 +5,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Risk desk</h1>
-  <div class="sub">Maintenance margin rule: free margin must cover 25% of the market value of open positions.</div>
+  <div class="sub">An account is called when its equity falls below the maintenance requirement of its positions.</div>
   <div class="rule"></div>
 </div>
 
@@ -26,8 +26,8 @@
       <table class="grid">
         <thead>
           <tr>
-            <th>Call</th><th>Client</th><th>Risk</th><th>Shortfall</th>
-            <th>Free margin</th><th>Deadline</th><th>Days left</th><th style="width:180px">Action</th>
+            <th>Call</th><th>Client</th><th>Risk</th><th>Called for</th>
+            <th>Equity now</th><th>Deadline</th><th>Days left</th><th style="width:180px">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -40,7 +40,8 @@
             </td>
             <td><span class="tag tag-{{ c.risk_level|lower }}">{{ c.risk_level }}</span></td>
             <td class="num loss">₹{{ c.amount|inr }}</td>
-            <td class="num">₹{{ c.avail_margin|inr }}</td>
+            <td class="num">₹{{ c.equity|inr }}
+              <div class="cell-sub">{{ 'short ₹' ~ c.shortfall_now|inr if c.shortfall_now > 0 else 'covered' }}</div></td>
             <td class="num">{{ c.deadline|dt_short }}</td>
             <td class="num {{ 'loss' if c.days_left <= 1 }}">{{ c.days_left }}</td>
             <td>
@@ -50,7 +51,7 @@
                           title="Closes only if the account is back above maintenance">Resolve</button>
                 </form>
                 <form method="post" action="{{ url_for('risk.close_call', call_id=c.call_id, action='liquidate') }}"
-                      data-confirm="Liquidate call #{{ c.call_id }}? The trading account will be suspended.">
+                      data-confirm="Liquidate call #{{ c.call_id }}? This sells shares at the market price until equity covers the initial margin again.">
                   <button class="btn btn-sell btn-sm" type="submit">Liquidate</button>
                 </form>
               </div>
@@ -70,30 +71,32 @@
     <div class="panel">
       <div class="panel-head">
         <span class="panel-title">Leverage by account</span>
-        <span class="panel-aside">blocked ÷ capital</span>
+        <span class="panel-aside">maintenance ÷ equity; 100% is a call</span>
       </div>
       <div class="panel-body tight table-scroll">
         <table class="grid">
           <thead>
-            <tr><th>Client</th><th>Status</th><th>Blocked</th><th>Maint. req.</th><th>Free</th><th style="width:30%">Utilisation</th></tr>
+            <tr><th>Client</th><th>Status</th><th>Equity</th><th>Loan</th><th>Maint. req.</th><th>Leverage</th><th style="width:26%">Used</th></tr>
           </thead>
           <tbody>
             {% for l in leverage %}
             <tr>
               <td>
                 <div class="cell-main">{{ l.client_name }}</div>
-                <div class="cell-sub">account {{ l.account_id }}</div>
+                <div class="cell-sub"><a href="{{ url_for('clients.statement', account_id=l.account_id) }}">account {{ l.account_id }}</a></div>
               </td>
               <td>{{ status_tag(l.status) }}</td>
-              <td class="num">₹{{ l.margin_used|inr0 }}</td>
+              <td class="num {{ 'loss' if l.equity < l.maintenance_req }}">₹{{ l.equity|inr0 }}</td>
+              <td class="num">₹{{ l.loan|inr0 }}</td>
               <td class="num">₹{{ l.maintenance_req|inr0 }}</td>
-              <td class="num {{ 'loss' if l.avail_margin < l.maintenance_req }}">₹{{ l.avail_margin|inr0 }}</td>
+              <td class="num">{{ l.leverage ~ "×" if l.leverage is not none else "—" }}</td>
               <td>
+                {% set used = l.used_pct if l.used_pct is not none else (100 if l.maintenance_req else 0) %}
                 <div class="meter">
-                  <span class="{{ 'hot' if (l.utilisation_pct or 0) > 75 else ('ok' if (l.utilisation_pct or 0) < 40 else '') }}"
-                        style="width:{{ [[l.utilisation_pct or 0, 0]|max, 100]|min }}%"></span>
+                  <span class="{{ 'hot' if used >= 75 else ('ok' if used < 40 else '') }}"
+                        style="width:{{ [used, 100]|min }}%"></span>
                 </div>
-                <div class="cell-sub num">{{ l.utilisation_pct or 0 }}%</div>
+                <div class="cell-sub num">{{ used }}%</div>
               </td>
             </tr>
             {% endfor %}
@@ -103,6 +106,41 @@
     </div>
 
     <div class="stack">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Price shock</span>
+          <form method="get" action="{{ url_for('risk.desk') }}" class="panel-aside">
+            <label>If every price falls by
+              <input name="fall" type="number" min="1" max="99" value="{{ fall }}" style="width:58px"/> %</label>
+            <button class="btn btn-quiet btn-sm" type="submit">Test</button>
+          </form>
+        </div>
+        <div class="panel-body tight table-scroll">
+          {% if shocked %}
+          <table class="grid">
+            <thead><tr><th>Client</th><th>Equity</th><th>Requirement</th><th>Firm could lose</th></tr></thead>
+            <tbody>
+              {% for s in shocked %}
+              <tr>
+                <td>{{ s.client_name }} <span class="cell-sub">· {{ s.account_id }}</span></td>
+                <td class="num loss">₹{{ s.equity_after|inr0 }}</td>
+                <td class="num">₹{{ s.requirement_after|inr0 }}</td>
+                <td class="num {{ 'loss' if s.firm_loss }}">₹{{ s.firm_loss|inr0 }}</td>
+              </tr>
+              {% endfor %}
+              <tr>
+                <td class="cell-main">{{ shocked|length }} margin call{{ 's' if shocked|length != 1 }}</td>
+                <td></td><td></td>
+                <td class="num cell-main">₹{{ shocked|sum(attribute="firm_loss")|inr0 }}</td>
+              </tr>
+            </tbody>
+          </table>
+          {% else %}
+          <div class="empty">No account would be called.</div>
+          {% endif %}
+        </div>
+      </div>
+
       <div class="panel">
         <div class="panel-head">
           <span class="panel-title">Sector concentration</span>

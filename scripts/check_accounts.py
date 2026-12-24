@@ -27,8 +27,9 @@ def share_of(total, part, whole):
 
 
 def replay(trades):
-    """Positions, blocked margin and realised P&L implied by a list of fills."""
+    """Shares, cost, blocked margin and realised P&L implied by a list of fills."""
     cost = defaultdict(Decimal)
+    margin = defaultdict(Decimal)
     qty = defaultdict(int)
     realised = defaultdict(Decimal)
     for t in trades:
@@ -37,12 +38,15 @@ def replay(trades):
         if t["side"] == "BUY":
             qty[key] += t["qty"]
             cost[key] += value
+            margin[key] += (value * t["margin_rate"]).quantize(CENT, ROUND_HALF_UP)
         else:
-            relieved = share_of(cost[key], t["qty"], qty[key]) if qty[key] else Decimal(0)
+            held = qty[key] or t["qty"]
+            relieved = share_of(cost[key], t["qty"], held)
+            margin[key] -= share_of(margin[key], t["qty"], held)
             qty[key] -= t["qty"]
             cost[key] -= relieved
             realised[account] += value - relieved
-    return qty, cost, realised
+    return qty, cost, margin, realised
 
 
 def check(conn):
@@ -56,16 +60,17 @@ def check(conn):
     # One snapshot, so a busy database cannot look inconsistent.
     conn.rollback()
     cur.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT")
-    qty, cost, realised = replay(rows(
-        "SELECT o.account_id, o.stock_id, o.side, t.qty, t.price "
+    qty, cost, margin, realised = replay(rows(
+        "SELECT o.account_id, o.stock_id, o.side, o.margin_rate, t.qty, t.price "
         "FROM trade t JOIN orders o USING (order_id) ORDER BY t.trade_id"))
     ledgers = rows("SELECT * FROM ledger_account")
     deposits = {r["account_id"]: r["net"] for r in rows(
         "SELECT account_id, SUM(CASE txn_type WHEN 'DEPOSIT' THEN amount "
         "WHEN 'WITHDRAWAL' THEN -amount ELSE 0 END) AS net "
         "FROM cash_transaction GROUP BY account_id")}
-    held = {(r["account_id"], r["stock_id"]): (r["net_qty"], r["cost_basis"]) for r in rows(
-        "SELECT account_id, stock_id, net_qty, cost_basis FROM position")}
+    held = {(r["account_id"], r["stock_id"]):
+            (r["net_qty"], r["cost_basis"], r["margin_blocked"])
+            for r in rows("SELECT * FROM position")}
     journal = rows("SELECT account_id, txn_type, amount, balance_after "
                    "FROM cash_transaction ORDER BY txn_id")
     overfilled = rows("SELECT o.order_id FROM orders o JOIN trade t USING (order_id) "
@@ -76,9 +81,9 @@ def check(conn):
     cur.close()
 
     blocked = defaultdict(Decimal)
-    for (account, _), amount in cost.items():
+    for (account, _), amount in margin.items():
         blocked[account] += amount
-    expected_held = {k: (q, cost[k]) for k, q in qty.items() if q}
+    expected_held = {k: (q, cost[k], margin[k]) for k, q in qty.items() if q}
 
     balance, wrong_balance = defaultdict(Decimal), set()
     for j in journal:
@@ -97,13 +102,13 @@ def check(conn):
         "realised P&L matches the trades": [
             row["account_id"] for row in ledgers
             if row["realized_pnl"] != realised[row["account_id"]]],
-        "margin used = cost of open positions": [
+        "margin used = margin of the open positions": [
             row["account_id"] for row in ledgers
             if row["margin_used"] != blocked[row["account_id"]]],
         "free margin = cash - margin used": [
             row["account_id"] for row in ledgers
             if row["avail_margin"] != row["cash_bal"] - row["margin_used"]],
-        "positions (shares and cost) match the trades": sorted(
+        "positions (shares, cost, margin) match the trades": sorted(
             {k[0] for k in expected_held.keys() | held.keys()
              if expected_held.get(k) != held.get(k)}),
         "no order is overfilled": [r["order_id"] for r in overfilled],

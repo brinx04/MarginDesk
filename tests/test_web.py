@@ -47,6 +47,29 @@ def test_bad_amounts_never_reach_the_ledger(web, db, amount):
     assert db.ledger(account)["cash_bal"] == 100
 
 
+def test_statement_page(web, db):
+    account = db.client(1234)
+    assert "1,234.00" in web.get(f"/clients/{account}").text
+    assert web.get("/clients/99999999").status_code == 404
+
+
+@pytest.mark.parametrize("fall", ["0", "20", "99", "1000", "abc"])
+def test_price_shock_accepts_any_input(web, fall):
+    assert web.get("/risk", query_string={"fall": fall}).status_code == 200
+
+
+def test_price_shock_predicts_calls_and_losses(app, db):
+    """Falling 40% from 100 is the call at 60; falling 60% leaves a 20,000 debt."""
+    from app.services import risk
+    account, stock = db.client(100000), db.stock(100, initial=0.5)
+    db.place(account, stock, "BUY", 2000)
+    mine = {fall: next((r for r in risk.shock(fall) if r["account_id"] == account), None)
+            for fall in (33, 40, 60)}
+    assert mine[33] is None
+    assert (mine[40]["equity_after"], mine[40]["requirement_after"]) == (20000, 30000)
+    assert (mine[40]["firm_loss"], mine[60]["firm_loss"]) == (0, 20000)
+
+
 def test_reconciliation_page_agrees(web):
     assert "Every account agrees" in web.get("/reconciliation").text
 

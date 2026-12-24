@@ -50,9 +50,9 @@ triggers*. Consequences:
 - re-running the seed re-derives everything;
 - the file doubles as a demonstration that the triggers work.
 
-The one deliberately engineered datum: account 110 is over-leveraged so that
-the closing `CALL sp_scan_margin_calls(...)` organically raises a margin
-call for the risk desk to show.
+Account 110 is set up on purpose: it borrowed to buy one stock that then fell by a
+third, so the closing `CALL sp_scan_margin_calls(...)` raises a margin call for the
+risk desk to show.
 
 ## Stored procedures as the write API
 
@@ -68,8 +68,9 @@ write audit row
 COMMIT                                       -- or EXIT HANDLER → ROLLBACK + RESIGNAL
 ```
 
-The `FOR UPDATE` at the top is exactly the lost-update fix that lab demo B2
-proves the need for. Note that the settlement trigger reads the order row
+The `FOR UPDATE` at the top is the lost-update fix that lab demo B2 shows. Every
+procedure takes its locks in the same order (ledger, then order or call, then
+position), one account at a time, at `READ COMMITTED`. Note that the settlement trigger reads the order row
 inserted a statement earlier — same transaction, so it sees its own
 uncommitted write; no intermediate commit is needed (or wanted).
 

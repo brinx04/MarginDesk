@@ -36,7 +36,7 @@
         <label>Account</label>
         <select name="account_id">
           {% for a in accounts %}
-          <option value="{{ a.account_id }}" data-avail="{{ a.avail_margin }}">
+          <option value="{{ a.account_id }}" data-avail="{{ a.free_margin }}">
             {{ a.account_id }} — {{ a.client_name }}
           </option>
           {% endfor %}
@@ -47,7 +47,7 @@
         <label>Stock</label>
         <select name="stock_id">
           {% for s in stocks %}
-          <option value="{{ s.stock_id }}">{{ s.symbol }} — {{ s.company_name }}</option>
+          <option value="{{ s.stock_id }}" data-rate="{{ s.initial_margin_rate }}">{{ s.symbol }} — {{ s.company_name }}</option>
           {% endfor %}
         </select>
       </div>
@@ -67,6 +67,10 @@
       <div class="hint">
         <span>Order value</span>
         <span>₹<b id="ticket-value">0.00</b></span>
+      </div>
+      <div class="hint">
+        <span>Margin needed</span>
+        <span>₹<b id="ticket-needed">0.00</b></span>
       </div>
       <div class="hint">
         <span>Free margin</span>

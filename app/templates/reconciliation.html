@@ -32,7 +32,7 @@
           <td>{{ r.client_name }} <span class="cell-sub">· {{ r.account_id }}</span></td>
           <td class="num">{{ r.cash_bal|inr }}</td><td class="num">{{ r.journal_cash|inr }}</td>{{ diff(r.cash_diff) }}
           <td class="num">{{ r.realized_pnl|inr }}</td><td class="num">{{ r.journal_pnl|inr }}</td>{{ diff(r.pnl_diff) }}
-          <td class="num">{{ r.margin_used|inr }}</td><td class="num">{{ r.position_cost|inr }}</td>{{ diff(r.margin_diff) }}
+          <td class="num">{{ r.margin_used|inr }}</td><td class="num">{{ r.position_margin|inr }}</td>{{ diff(r.margin_diff) }}
         </tr>
         {% endfor %}
       </tbody>

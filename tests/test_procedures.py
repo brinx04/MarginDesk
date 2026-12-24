@@ -1,7 +1,8 @@
 """Every stored procedure: what it does, and that a failure changes nothing."""
 
+from decimal import Decimal
+
 import pytest
-from conftest import bug
 from mysql.connector import Error
 
 COUNTS = """
@@ -10,11 +11,14 @@ COUNTS = """
 """
 
 
-def breached_account(db):
-    """An account under any maintenance rule, with its open margin call id."""
-    account, stock = db.client(100000), db.stock(100)
-    db.place(account, stock, "BUY", 1000)
-    db.set_price(stock, 20)
+def breached_account(db, price=60):
+    """100,000 of cash, 200,000 of shares bought at 50%, then the price falls.
+
+    At 60: equity 100,000 - 80,000 = 20,000 against a requirement of 30,000.
+    """
+    account, stock = db.client(100000), db.stock(100, initial=0.5)
+    db.place(account, stock, "BUY", 2000)
+    db.set_price(stock, price)
     db.call("sp_scan_margin_calls", 0)
     call = db.value("SELECT call_id FROM margin_call "
                     "WHERE account_id = %s AND status = 'OPEN'", (account,))
@@ -127,28 +131,79 @@ def test_a_suspended_client_can_deposit_but_not_withdraw(db):
         db.call("sp_cash_withdraw", account, 1)
 
 
-# -------------------------------------------------------------- margin calls
+def test_a_paper_loss_cannot_be_withdrawn_or_spent(db):
+    account, stock = db.client(1000), db.stock(100)
+    db.place(account, stock, "BUY", 5)
+    db.set_price(stock, 40)  # 500 free, but 300 of it is already lost on paper
+    with pytest.raises(Error, match="exceeds free margin"):
+        db.call("sp_cash_withdraw", account, 201)
+    with pytest.raises(Error, match="insufficient available margin"):
+        db.place(account, stock, "BUY", 6)
+    db.call("sp_cash_withdraw", account, 200)
 
-def test_scan_raises_one_call_per_breached_account(db):
-    account, _, call = breached_account(db)
-    assert call
+
+# -------------------------------------------------- leverage and margin calls
+
+def test_leverage_blocks_the_initial_margin_and_lends_the_rest(db):
+    account, stock = db.client(100000), db.stock(100, initial=0.5)
+    with pytest.raises(Error, match="insufficient available margin"):
+        db.place(account, stock, "BUY", 2001)
+    db.place(account, stock, "BUY", 2000)
+    a = db.account(account)
+    assert (a["margin_used"], a["free_margin"], a["loan"], a["equity"], a["market_value"],
+            a["initial_req"], a["maintenance_req"]) == (
+        100000, 0, 100000, 100000, 200000, 100000, 50000)
+
+
+def test_changing_a_margin_rate_does_not_disturb_open_positions(db):
+    account, stock = db.client(100000), db.stock(100, initial=0.5)
+    db.place(account, stock, "BUY", 100)
+    db.run("UPDATE stock SET initial_margin_rate = 0.8 WHERE stock_id = %s", (stock,))
+    db.place(account, stock, "BUY", 100)
+    assert db.ledger(account)["margin_used"] == 5000 + 8000
+    db.place(account, stock, "SELL", 50)
+    assert db.ledger(account)["margin_used"] == Decimal("9750")
+    db.place(account, stock, "SELL", 150)
+    assert db.ledger(account)["margin_used"] == 0
+
+
+def test_scan_calls_exactly_when_equity_falls_below_maintenance(db):
+    """Borrowed 100 of 200 per pair of shares: the call comes below 66.67."""
+    account, stock = db.client(100000), db.stock(100, initial=0.5)
+    db.place(account, stock, "BUY", 2000)
+    calls = "SELECT amount FROM margin_call WHERE account_id = %s"
+    db.set_price(stock, "66.67")
     db.call("sp_scan_margin_calls", 0)
-    assert db.value("SELECT COUNT(*) FROM margin_call WHERE account_id = %s", (account,)) == 1
+    assert db.run(calls, (account,)) == []
+    db.set_price(stock, "66.66")
+    db.call("sp_scan_margin_calls", 0)
+    db.call("sp_scan_margin_calls", 0)  # a second sweep adds nothing
+    assert db.run(calls, (account,)) == [{"amount": 10}]
 
 
-@bug("A4", "accounts that borrowed nothing get margin calls")
 def test_scan_ignores_an_account_that_has_not_borrowed(db):
-    account = db.client(100000)
-    db.place(account, db.stock(100), "BUY", 900)
+    account, stock = db.client(100000), db.stock(100)
+    db.place(account, stock, "BUY", 900)
+    db.set_price(stock, 1)
     db.call("sp_scan_margin_calls", 0)
     assert db.value("SELECT COUNT(*) FROM margin_call WHERE account_id = %s", (account,)) == 0
 
 
+def test_the_database_refuses_a_second_open_call(db):
+    account, _, _ = breached_account(db)
+    with pytest.raises(Error, match="uq_mcall_one_open"):
+        db.run("INSERT INTO margin_call (account_id, amount, deadline) "
+               "VALUES (%s, 1, CURDATE())", (account,))
+
+
 def test_resolve_is_refused_until_the_client_tops_up(db):
     account, _, call = breached_account(db)
+    db.call("sp_cash_deposit", account, Decimal("9999.99"))
     with pytest.raises(Error, match="still below maintenance"):
         db.call("sp_resolve_margin_call", call, "RESOLVE")
-    db.call("sp_cash_deposit", account, 200000)
+    db.call("sp_cash_deposit", account, Decimal("0.01"))
+    with pytest.raises(Error, match="back above maintenance"):
+        db.call("sp_resolve_margin_call", call, "LIQUIDATE")
     db.call("sp_resolve_margin_call", call, "RESOLVE")
     assert db.value("SELECT status FROM margin_call WHERE call_id = %s", (call,)) == "RESOLVED"
     with pytest.raises(Error, match="already closed"):
@@ -156,20 +211,67 @@ def test_resolve_is_refused_until_the_client_tops_up(db):
 
 
 @pytest.mark.parametrize("call, action, message", [
-    (99999999, "RESOLVE", "Unknown margin call"), (None, "SHRUG", "must be RESOLVE")])
+    (99999999, "RESOLVE", "Unknown margin call"), (1, "SHRUG", "must be RESOLVE")])
 def test_resolve_rejects_bad_input(db, call, action, message):
-    if call is None:
-        call = breached_account(db)[2]
     with pytest.raises(Error, match=message):
         db.call("sp_resolve_margin_call", call, action)
 
 
-@bug("A5", "liquidation only marks the call and suspends the account")
-def test_liquidation_sells_shares(db):
+# --------------------------------------------------------------- liquidation
+
+def test_liquidation_sells_only_what_it_must(db):
+    """Equity 20,000 supports 40,000 of shares at 50%: keep 666 of 2,000 at 60."""
     account, stock, call = breached_account(db)
     db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    a = db.account(account)
+    assert db.qty(account, stock) == 666
+    assert (a["equity"], a["initial_req"], a["status"]) == (20000, 19980, "ACTIVE")
+    assert a["cash_bal"] == 100000 - 1334 * 40
     assert db.value("SELECT status FROM margin_call WHERE call_id = %s", (call,)) == "LIQUIDATED"
-    assert db.qty(account, stock) < 1000
+    assert db.one("SELECT source, qty, status FROM orders WHERE account_id = %s "
+                  "ORDER BY order_id DESC LIMIT 1", (account,)) == {
+        "source": "LIQUIDATION", "qty": 1334, "status": "EXECUTED"}
+    db.call("sp_scan_margin_calls", 0)
+    assert db.value("SELECT COUNT(*) FROM margin_call WHERE account_id = %s", (account,)) == 1
+
+
+def test_liquidation_sells_the_largest_position_first(db):
+    account = db.client(100000)
+    big, small = db.stock(100, initial=0.5), db.stock(100, initial=0.5)
+    db.place(account, big, "BUY", 1500)
+    db.place(account, small, "BUY", 500)
+    db.set_price(big, 55)
+    db.call("sp_scan_margin_calls", 0)
+    call = db.value("SELECT call_id FROM margin_call WHERE account_id = %s", (account,))
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    a = db.account(account)
+    assert db.qty(account, small) == 500 and 0 < db.qty(account, big) < 1500
+    assert a["equity"] >= a["initial_req"]
+
+
+def test_a_loss_beyond_the_deposit_is_a_debt_that_suspends_the_client(db):
+    """At 40, 2,000 shares lose 120,000 against 100,000 of cash."""
+    account, stock, call = breached_account(db, price=40)
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.qty(account, stock) == 0
+    assert db.ledger(account) == {"cash_bal": -20000, "margin_used": 0, "avail_margin": -20000}
+    assert db.account(account)["status"] == "SUSPENDED"
+    for refused in (lambda: db.place(account, stock, "BUY", 1),
+                    lambda: db.call("sp_cash_withdraw", account, 1)):
+        with pytest.raises(Error, match="not active"):
+            refused()
+
+    db.call("sp_cash_deposit", account, 19999)
+    assert db.account(account)["status"] == "SUSPENDED"
+    db.call("sp_cash_deposit", account, 1)
+    assert db.account(account)["status"] == "ACTIVE"
+
+
+def test_liquidation_that_exactly_wipes_out_equity_leaves_no_debt(db):
+    account, stock, call = breached_account(db, price=50)
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.qty(account, stock) == 0
+    assert (db.account(account)["cash_bal"], db.account(account)["status"]) == (0, "ACTIVE")
 
 
 # ------------------------------------------------------------ sp_tick_prices

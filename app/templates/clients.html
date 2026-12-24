@@ -115,13 +115,13 @@
                 <div class="cell-main">{{ a.client_name }}</div>
                 <div class="cell-sub">{{ a.email }} · PAN {{ a.pan_no }}</div>
               </td>
-              <td class="num">{{ a.account_id }}</td>
+              <td class="num"><a href="{{ url_for('clients.statement', account_id=a.account_id) }}">{{ a.account_id }}</a></td>
               <td class="num cell-sub">{{ a.dp_id }}/{{ a.bo_id }}</td>
               <td><span class="tag tag-{{ a.risk_level|lower }}">{{ a.risk_level }}</span></td>
               <td>{{ status_tag(a.status) }}</td>
               <td class="num">₹{{ a.cash_bal|inr0 }}</td>
               <td class="num">₹{{ a.margin_used|inr0 }}</td>
-              <td class="num">₹{{ a.avail_margin|inr0 }}</td>
+              <td class="num">₹{{ a.free_margin|inr0 }}</td>
               <td class="num">{{ a.open_positions }}</td>
             </tr>
             {% endfor %}

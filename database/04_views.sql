@@ -12,7 +12,13 @@ DROP VIEW IF EXISTS v_sector_exposure;
 DROP VIEW IF EXISTS v_open_margin_calls;
 DROP VIEW IF EXISTS v_reconciliation;
 
--- One row per trading account with its owner, ledger and book summary.
+-- One row per trading account with its owner, ledger and margin position.
+--
+--   equity          what the client would have if everything were sold now
+--                   = cash_bal + unrealised P&L = market value - loan + spare cash
+--   loan            the part of the cost that the client's cash does not cover
+--   free_margin     what the client may spend or withdraw
+--   maintenance_req equity below this raises a margin call
 CREATE VIEW v_account_overview AS
 SELECT ta.account_id,
        u.user_id,
@@ -25,18 +31,27 @@ SELECT ta.account_id,
        l.realized_pnl,
        COALESCE(b.market_value, 0)                   AS market_value,
        COALESCE(b.unrealized_pnl, 0)                 AS unrealized_pnl,
-       COALESCE(b.open_positions, 0)                 AS open_positions
+       COALESCE(b.open_positions, 0)                 AS open_positions,
+       l.cash_bal + COALESCE(b.unrealized_pnl, 0)    AS equity,
+       GREATEST(COALESCE(b.cost_basis, 0) - l.cash_bal, 0)       AS loan,
+       l.avail_margin + LEAST(COALESCE(b.unrealized_pnl, 0), 0)  AS free_margin,
+       COALESCE(b.initial_req, 0)                    AS initial_req,
+       COALESCE(b.maintenance_req, 0)                AS maintenance_req
 FROM trading_account ta
 JOIN user u            ON u.user_id = ta.user_id
 JOIN ledger_account l  ON l.account_id = ta.account_id
 LEFT JOIN (
     SELECT p.account_id,
+           SUM(p.cost_basis)                                    AS cost_basis,
            SUM(p.net_qty * s.current_price)                     AS market_value,
            SUM(p.net_qty * s.current_price - p.cost_basis)      AS unrealized_pnl,
+           SUM(ROUND(p.net_qty * s.current_price * s.initial_margin_rate, 2))
+                                                                AS initial_req,
+           SUM(ROUND(p.net_qty * s.current_price * s.maintenance_margin_rate, 2))
+                                                                AS maintenance_req,
            COUNT(*)                                             AS open_positions
     FROM position p
     JOIN stock s ON s.stock_id = p.stock_id
-    WHERE p.net_qty > 0
     GROUP BY p.account_id
 ) b ON b.account_id = ta.account_id;
 
@@ -105,12 +120,14 @@ SELECT mc.call_id,
        mc.amount,
        mc.deadline,
        DATEDIFF(mc.deadline, CURDATE())        AS days_left,
-       l.avail_margin,
+       a.equity,
+       a.maintenance_req,
+       a.maintenance_req - a.equity            AS shortfall_now,
        mc.created_at
 FROM margin_call mc
 JOIN trading_account ta ON ta.account_id = mc.account_id
 JOIN user u             ON u.user_id = ta.user_id
-JOIN ledger_account l   ON l.account_id = mc.account_id
+JOIN v_account_overview a ON a.account_id = mc.account_id
 WHERE mc.status = 'OPEN';
 
 -- Each ledger figure next to the same figure rebuilt from other tables. Every
@@ -126,8 +143,8 @@ SELECT l.account_id,
        COALESCE(j.pnl, 0)                            AS journal_pnl,
        l.realized_pnl - COALESCE(j.pnl, 0)           AS pnl_diff,
        l.margin_used,
-       COALESCE(p.cost, 0)                           AS position_cost,
-       l.margin_used - COALESCE(p.cost, 0)           AS margin_diff
+       COALESCE(p.blocked, 0)                        AS position_margin,
+       l.margin_used - COALESCE(p.blocked, 0)        AS margin_diff
 FROM ledger_account l
 JOIN trading_account ta ON ta.account_id = l.account_id
 JOIN user u             ON u.user_id = ta.user_id
@@ -140,7 +157,7 @@ LEFT JOIN (
     GROUP BY account_id
 ) j ON j.account_id = l.account_id
 LEFT JOIN (
-    SELECT account_id, SUM(cost_basis) AS cost
+    SELECT account_id, SUM(margin_blocked) AS blocked
     FROM position
     GROUP BY account_id
 ) p ON p.account_id = l.account_id;
