@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-24",
+  "commit": "acf91de",
+  "machine": "Intel i7-13650HX laptop, plugged in, Performance power plan, 20 logical CPUs, 7.6 GiB Docker VM, Windows 11",
+  "mysql": "8.4.13",
+  "python": "3.13.18",
+  "runs": [
+    {
+      "profile": "everything",
+      "clients": 50,
+      "seconds": 52.6,
+      "p50_ms": 9.3,
+      "p95_ms": 21.0,
+      "attempts": 250000,
+      "outcomes": {
+        "ok": 160644,
+        "withdraw: ok": 28432,
+        "scan: ok": 2443,
+        "order: ok": 95090,
+        "business rule": 89356,
+        "order: business rule": 80066,
+        "deposit: ok": 24895,
+        "close call: ok": 9784,
+        "withdraw: business rule": 9008,
+        "close call: business rule": 282
+      },
+      "errors": 0,
+      "error_pct": 0.0,
+      "background": {},
+      "server_deadlocks": 0,
+      "accounts": 110,
+      "checks_failed": {},
+      "checks_run": 9,
+      "requests_per_s": 4754.0,
+      "margin_calls": {
+        "OPEN": 0,
+        "RESOLVED": 13,
+        "LIQUIDATED": 97
+      },
+      "liquidation_sales": 157,
+      "trades": 95267
+    }
+  ]
+}
