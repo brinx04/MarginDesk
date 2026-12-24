@@ -25,12 +25,13 @@ trade and compares each account to the cent.
 
 **1. Margin that never came back.** A sale released margin at its *sale* value. Buy at
 100, sell at 50, and half the margin stayed blocked for ever; sell at 200 and the
-profit vanished. The fix was a model, not a patch: a sale releases the *cost*, and
-proceeds minus cost goes to cash and to the journal. The test failed first.
+profit vanished. It left up to 102 of 110 accounts wrong in the load test, and it was not a
+race: one client was enough. The fix was a model, not a patch: a sale releases the *cost*,
+and proceeds minus cost goes to cash and to the journal. The test failed first.
 
-**2. Deadlocks.** The margin scan locked positions and then ledgers. Orders lock a
-ledger and then a position. Each could hold what the other needed. The fix is one lock
-order everywhere and a scan that commits one account at a time. Retries only cover what
+**2. Deadlocks.** These lost orders, not money: MySQL rolled each one back. The margin scan
+locked positions and then ledgers. Orders lock a ledger and then a position. Each could
+hold what the other needed. The fix is one lock order everywhere and a scan that commits one account at a time. Retries only cover what
 is left, and only errors where MySQL has rolled back.
 
 **3. A check that passed on old data.** Two sessions could each buy 60,000 on a 100,000

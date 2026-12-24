@@ -9,6 +9,12 @@
 </head>
 <body>
 
+{% if demo %}
+<div class="demobar">
+  <span>Sample data, resets every hour</span>
+  <a href="{{ repo_url }}" rel="noopener">Code on GitHub</a>
+</div>
+{% endif %}
 <header class="masthead">
   <div class="masthead-inner">
     <div class="masthead-top">
@@ -16,7 +22,7 @@
       <span class="brand-sub">Margin trading &middot; brokerage back-office</span>
       <div class="session-meta">
         <span class="session-dot"></span>
-        <span>SIM SESSION &middot; {{ session_date }}</span>
+        <span class="session-date">SIM SESSION &middot; {{ session_date }}</span>
         {% if session.role %}
         <span>{{ session.username }} ({{ session.role|lower }})</span>
         <form method="post" action="{{ url_for('auth.logout') }}">
@@ -74,6 +80,7 @@
 <footer class="footer">
   <div class="footer-inner">
     <span>Flask over MySQL 8.4</span>
+    <a href="{{ repo_url }}" rel="noopener">GitHub</a>
     <span class="right">simulated market &mdash; not investment advice</span>
   </div>
 </footer>

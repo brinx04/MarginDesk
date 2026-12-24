@@ -37,7 +37,7 @@ def login():
         if password_hash and valid:
             return sign_in(username, role)
         flash("Wrong username or password.", "error")
-    return render_template("login.html", demo=current_app.config["DEMO_LOGIN"])
+    return render_template("login.html")
 
 
 @bp.route("/login/demo", methods=["POST"])

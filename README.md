@@ -15,7 +15,7 @@ reads views and calls procedures, and its database user can do nothing else.
 
 | | Before | After |
 |---|---|---|
-| Accounts wrong after 50 clients trade during price changes and margin scans | 102 of 110 | 0 of 110 |
+| Accounts wrong after 50 clients trade during price changes and margin scans (a settlement bug, not a race) | 102 of 110 | 0 of 110 |
 | Orders lost to deadlocks in that test | 4.5% | 0% |
 | Orders per second in that test | 2,258 | 4,011 |
 | Dashboard with a million orders and trades | 2,022 ms | 6.9 ms |
@@ -92,8 +92,9 @@ docker compose up -d --build --wait
 docker compose run --rm setup python scripts/add_user.py alice --role OPERATOR
 ```
 
-The last command asks for a password. Then sign in at <http://127.0.0.1:8000>. To skip
-sign-in on your own machine, set `DEMO_LOGIN=1` in `.env` and run `docker compose up -d` again.
+The last command asks for a password. Then sign in at <http://127.0.0.1:8000>. To see
+the public demo instead, set `DEMO_LOGIN=1` in `.env` and run `docker compose --profile demo up -d`:
+no password, no adding clients, and the data resets every hour.
 
 ### With your own MySQL
 

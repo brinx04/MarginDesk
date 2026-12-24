@@ -1,6 +1,6 @@
 # Running a public demo
 
-One small Linux server, Docker, and four settings. MySQL has no published port,
+One small Linux server and Docker. MySQL has no published port,
 so only the app can reach it. The steps up to HTTPS on `localhost` were tested; the
 ones on a cloud provider's console are written from its documentation.
 
@@ -20,32 +20,29 @@ ones on a cloud provider's console are written from its documentation.
 
    ```console
    git clone https://github.com/brinx04/MarginDesk.git && cd MarginDesk
-   python3 scripts/make_env.py
-   ```
-
-4. Edit `.env`:
-
-   ```
-   DEMO_LOGIN=1
-   COOKIE_SECURE=1
-   TRUST_PROXY=1
-   DOMAIN=your-name.duckdns.org
-   RESET_EVERY_SECONDS=86400
-   ```
-
-5. Start it and click through it:
-
-   ```console
-   docker compose --profile demo --profile https up -d --build --wait
+   python3 scripts/make_env.py --demo your-name.duckdns.org
+   docker compose up -d --build --wait
    python3 scripts/smoke_test.py https://your-name.duckdns.org
    ```
 
+   `--demo` writes `.env` with random passwords, the demo sign-in, HTTPS-only cookies and the
+   Compose profiles for the hourly reset and for HTTPS.
+
+## Updating
+
+The database keeps its old procedures until it is rebuilt, so rebuild it at once:
+
+```console
+git pull && docker compose up -d --build --wait
+docker compose run --rm setup python scripts/init_db.py --drop
+```
+
 ## Good to know
 
-- `--profile demo` rebuilds the sample data every `RESET_EVERY_SECONDS`. Visitors
-  see a "Back in a moment" page for a few seconds.
+- The sample data is rebuilt every hour. Visitors see a "Back in a moment" page for a few seconds.
+- Visitors cannot add clients in the demo, so nobody can publish text on it.
 - Caddy gets and renews the certificate by itself.
-- Point a free uptime monitor at `/health`. It answers 503 when the database is down.
-- Update with `git pull`, then the same `docker compose` command.
+- Point an uptime monitor at `/health`. It answers 503 when the database is down or empty. Let it
+  confirm a failure before it alerts, because a reset takes a few seconds.
 - `TRUST_PROXY=1` is only right behind Caddy: it makes the rate limits use the
   visitor's address from a header that anyone could otherwise forge.

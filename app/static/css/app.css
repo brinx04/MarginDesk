@@ -8,8 +8,8 @@
   --panel-alt:  #f6f3ec;
   --ink:        #23261f;
   --ink-soft:   #4c5046;
-  --muted:      #7d8175;
-  --faint:      #a9ac9f;
+  --muted:      #62665a;
+  --faint:      #6b6f63;
   --line:       #d9d4c5;
   --line-soft:  #e6e2d5;
 
@@ -107,6 +107,30 @@ a:hover { text-decoration: underline; }
   font-weight: 600;
   border-bottom-color: var(--ink);
 }
+
+/* ----------------------------------------------------------- demo and login */
+
+.demobar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+  padding: 6px 16px;
+  background: var(--amber-bg);
+  color: var(--ink);
+  font-size: 0.76rem;
+}
+.demobar a { font-weight: 600; text-decoration: underline; }
+
+.welcome { max-width: 620px; margin: 4vh auto 0; }
+.welcome h1 { font-family: var(--serif); font-size: 2rem; letter-spacing: -0.015em; }
+.welcome .lead { font-size: 1rem; color: var(--ink-soft); margin: 8px 0 22px; }
+.welcome .note { margin-top: 10px; color: var(--ink-soft); }
+.welcome .btn-lg { padding: 13px 20px; font-size: 1rem; }
+.welcome form, .staff { max-width: 380px; }
+.staff { margin-top: 28px; color: var(--ink-soft); }
+.staff summary { cursor: pointer; padding: 6px 0; }
+.staff form { margin-top: 8px; }
 
 /* --------------------------------------------------------------- tickerbar */
 
@@ -583,4 +607,35 @@ kbd.mono, code {
   border: 1px solid var(--line-soft);
   border-radius: 2px;
   padding: 0 4px;
+}
+
+/* ------------------------------------------------------------------ phones */
+
+@media (max-width: 700px) {
+  body { font-size: 0.875rem; }
+  .masthead-inner { padding: 10px 16px 0; }
+  .masthead-top { flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .brand-sub, .session-date, .session-dot { display: none; }
+  .mainnav { overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 8px; }
+  .mainnav::-webkit-scrollbar { display: none; }
+  .mainnav a { flex: none; padding: 11px 11px 12px; margin-bottom: 0; font-size: 0.85rem; }
+  .tickerbar-inner { padding: 6px 16px; }
+  .wrap { padding: 18px 12px 32px; }
+  .footer-inner { flex-wrap: wrap; gap: 4px 18px; padding: 12px 16px; font-size: 0.72rem; }
+  .footer-inner .right { margin-left: 0; }
+
+  .cols > *, .stack > * { min-width: 0; }
+  .stat-row { grid-template-columns: 1fr 1fr; }
+  .stat { padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+  .panel-head { flex-wrap: wrap; }
+  .page-head .sub, .cell-sub { font-size: 0.76rem; }
+
+  /* Below 16px, iOS zooms into a field when it gets focus. */
+  .field input, .field select, .panel-aside input { font-size: 16px; padding: 10px; }
+  .btn { padding: 11px 16px; font-size: 0.85rem; }
+  .btn-sm { padding: 8px 12px; font-size: 0.78rem; }
+  .side-toggle button { padding: 12px; font-size: 0.85rem; }
+
+  .lab-summary { flex-wrap: wrap; gap: 8px 12px; }
+  .lab-right { margin-left: 0; }
 }

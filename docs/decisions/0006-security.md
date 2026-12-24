@@ -33,4 +33,5 @@ MySQL root user with Flask's debugger on.
 - Rate-limit counts live in memory, which is right for one process. Several would
   need a shared store.
 - The public demo signs visitors in as an operator without a password, on sample
-  data only (`DEMO_LOGIN`, off by default).
+  data only (`DEMO_LOGIN`, off by default). Adding clients is refused there, because one
+  visitor's text would be shown to all the others.
