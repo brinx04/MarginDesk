@@ -89,6 +89,11 @@
     });
   });
 
+  // ------------------------------------- on phones, bring the current tab into view
+  var nav = document.querySelector(".mainnav");
+  var tab = nav && nav.querySelector(".active");
+  if (tab) nav.scrollLeft = tab.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
+
   // ------------------------------------------------------- confirm dialogues
   document.querySelectorAll("form[data-confirm]").forEach(function (form) {
     form.addEventListener("submit", function (e) {

@@ -1,7 +1,7 @@
 # MarginDesk with its own MySQL:   docker compose up -d --build --wait
 #
 # Optional extras, for a public demo:
-#   --profile demo    rebuild the sample data on a schedule
+#   --profile demo    rebuild the sample data every hour
 #   --profile https   Caddy with automatic certificates for $DOMAIN
 name: margindesk
 
@@ -70,7 +70,7 @@ services:
   reset:
     <<: *app
     profiles: [demo]
-    command: ["sh", "-c", "while sleep ${RESET_EVERY_SECONDS:-86400}; do python scripts/init_db.py --drop; done"]
+    command: ["sh", "-c", "while sleep 3600; do python scripts/init_db.py --drop; done"]
     environment: *admin
     healthcheck: {disable: true}
     depends_on:

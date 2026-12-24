@@ -141,3 +141,12 @@ def test_a_missing_database_shows_a_page_not_a_stack_trace(web, monkeypatch):
     response = web.get("/risk")
     assert response.status_code == 503
     assert "Back in a moment" in response.text and "v_gone" not in response.text
+
+
+def test_health_fails_when_the_tables_are_missing(web, monkeypatch):
+    """An uptime check must notice a reset that left an empty database."""
+    from app import db as db_module
+    real = db_module.query_one
+    monkeypatch.setattr(db_module, "query_one",
+                        lambda sql, *a: real(sql.replace("v_market", "v_gone"), *a))
+    assert web.get("/health").status_code == 503

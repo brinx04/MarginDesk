@@ -1,7 +1,16 @@
 import re
 
 import mysql.connector
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
 from app.errors import user_message
 from app.money import parse_amount
@@ -35,6 +44,9 @@ def statement(account_id):
 
 @bp.route("/clients/open", methods=["POST"])
 def open_client():
+    if current_app.config["DEMO_LOGIN"]:
+        # Every visitor would see whatever name and email another one typed.
+        abort(403, "Adding clients is off in the public demo.")
     try:
         user_id, account_id = clients.open_client(
             name=request.form["name"].strip(),
