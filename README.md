@@ -188,4 +188,5 @@ decisions: [testing](docs/decisions/0001-test-on-real-mysql.md),
 [margin](docs/decisions/0004-margin-model.md),
 [concurrency](docs/decisions/0005-concurrency.md),
 [security](docs/decisions/0006-security.md),
-[tuning](docs/decisions/0007-tuning.md)
+[tuning](docs/decisions/0007-tuning.md),
+[demo hosting](docs/decisions/0008-demo-hosting.md)
