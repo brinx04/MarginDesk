@@ -58,5 +58,5 @@ Design and implement the database for a margin trading brokerage that:
 ## Scope boundaries
 
 The project is the backend database and a thin back-office UI over it.
-Market connectivity, an order matching engine, authentication and multi-firm
-support are explicitly out of scope; prices move via a simulated feed.
+Staff sign in as viewer or operator. Market connectivity, an order matching engine,
+sign-in for clients and multi-firm support are explicitly out of scope; prices move via a simulated feed.
