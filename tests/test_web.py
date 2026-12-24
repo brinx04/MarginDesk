@@ -1,0 +1,62 @@
+import pytest
+from conftest import bug, in_parallel
+
+PAGES = ["/", "/orders", "/portfolio", "/clients", "/risk", "/analytics", "/lab"]
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_render(web, page):
+    assert web.get(page).status_code == 200
+
+
+def test_every_analytics_query_runs(web):
+    from app.services import analytics
+    for query in analytics.QUERIES:
+        assert web.get("/analytics", query_string={"q": query["key"]}).status_code == 200
+
+
+def test_order_ticket_places_an_order(web, db):
+    account, stock = db.client(), db.stock()
+    response = web.post("/orders/place", data={
+        "account_id": account, "stock_id": stock, "side": "BUY", "qty": 3, "next": "/orders"},
+        follow_redirects=True)
+    assert "executed" in response.text
+    assert db.qty(account, stock) == 3
+
+
+def test_a_rejected_order_shows_the_reason(web, db):
+    response = web.post("/orders/place", data={
+        "account_id": db.client(1), "stock_id": db.stock(), "side": "BUY", "qty": 1},
+        follow_redirects=True)
+    assert "insufficient available margin" in response.text
+
+
+def test_funds_form_moves_money(web, db):
+    account = db.client(100)
+    web.post("/clients/funds", data={
+        "account_id": account, "amount": "50.25", "direction": "DEPOSIT"})
+    assert float(db.ledger(account)["cash_bal"]) == 150.25
+
+
+@bug("new", "utilisation is NULL when cash is zero")
+def test_risk_page_survives_an_account_with_no_cash(web, db):
+    account = db.client(0)
+    try:
+        assert web.get("/risk").status_code == 200
+    finally:
+        db.call("sp_cash_deposit", account, 1)  # keep the other tests independent
+
+
+@bug("new", "the connection pool raises instead of waiting")
+def test_twenty_visitors_at_once_all_get_a_page(app):
+    codes = in_parallel([lambda: app.test_client().get("/").status_code for _ in range(20)])
+    assert codes == [200] * 20
+
+
+@bug("C1", "next is used unchecked")
+@pytest.mark.parametrize("target", [
+    "https://evil.example/", "//evil.example/", "/\\evil.example/", "javascript:alert(1)"])
+def test_redirects_stay_on_this_site(web, target):
+    response = web.post("/orders/place", data={"next": target})
+    assert response.headers["Location"].startswith("/")
+    assert "evil" not in response.headers["Location"]
