@@ -37,7 +37,13 @@ if [ "${1:-}" = build ]; then
   exit
 fi
 
-while sleep "${RESET_EVERY_SECONDS:-3600}"; do rebuild; done &
+# A failed reset may leave no data, so it is retried well before Render's 60-second limit.
+while sleep "${RESET_EVERY_SECONDS:-3600}"; do
+  until rebuild; do
+    echo "Reset failed; trying again in 15 seconds." >&2
+    sleep 15
+  done
+done &
 
 # Render is behind Cloudflare; without this, all visitors would share one rate limit.
 export CLIENT_IP_HEADER=CF-Connecting-IP
