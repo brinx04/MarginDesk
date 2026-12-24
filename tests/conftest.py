@@ -99,9 +99,9 @@ class Database:
     def set_price(self, stock, price):
         self.run("UPDATE stock SET current_price = %s WHERE stock_id = %s", (price, stock))
 
-    def place(self, account, stock, side, qty):
+    def place(self, account, stock, side, qty, limit=None, key=None):
         """Returns the order id."""
-        return self.call("sp_place_order", account, stock, side, qty, 0, 0)[4]
+        return self.call("sp_place_order", account, stock, side, qty, limit, key, 0, 0)[6]
 
     def ledger(self, account):
         return self.one("SELECT cash_bal, margin_used, avail_margin "

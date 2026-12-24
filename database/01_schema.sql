@@ -152,9 +152,10 @@ CREATE TABLE orders (
     source       ENUM('CLIENT','LIQUIDATION') NOT NULL DEFAULT 'CLIENT',
     filled_qty   INT         NOT NULL DEFAULT 0,   -- kept by trg_trade_settle
     last_fill_at DATETIME    NULL,
+    client_key   CHAR(36)    NULL,     -- the caller's id for this request, so a repeat is harmless
 
     PRIMARY KEY (order_id),
-    KEY idx_orders_account (account_id),
+    UNIQUE KEY uq_orders_client_key (account_id, client_key),   -- also serves account_id lookups
     KEY idx_orders_stock   (stock_id),
     KEY idx_orders_status  (status),
     CONSTRAINT fk_orders_account FOREIGN KEY (account_id) REFERENCES trading_account (account_id),

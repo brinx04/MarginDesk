@@ -32,6 +32,20 @@ def test_a_rejected_order_shows_the_reason(web, db):
     assert "insufficient available margin" in response.text
 
 
+def test_submitting_the_ticket_twice_places_one_order(web, db):
+    account, stock = db.client(), db.stock()
+    form = {"account_id": account, "stock_id": stock, "side": "BUY", "qty": 3,
+            "client_key": "form-1", "limit_price": "100"}
+    for _ in range(2):
+        web.post("/orders/place", data=form)
+    assert db.qty(account, stock) == 3
+
+
+def test_health(web, db):
+    body = web.get("/health").json
+    assert body["database"] == "ok" and "order_p95_ms" in body
+
+
 def test_funds_form_moves_money(web, db):
     account = db.client(100)
     web.post("/clients/funds", data={
@@ -79,7 +93,6 @@ def test_risk_page_survives_an_account_with_no_cash(web, db):
     assert web.get("/risk").status_code == 200
 
 
-@bug("new", "the connection pool raises instead of waiting")
 def test_twenty_visitors_at_once_all_get_a_page(app):
     codes = in_parallel([lambda: app.test_client().get("/").status_code for _ in range(20)])
     assert codes == [200] * 20

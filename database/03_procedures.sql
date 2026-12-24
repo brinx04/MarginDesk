@@ -39,7 +39,10 @@ DELIMITER $$
 -- Place and execute an order as one atomic unit:
 --   lock ledger row -> read the live price -> insert order (validation trigger)
 --   -> insert trade (settlement trigger) -> audit.
--- The caller never supplies a price; the fill price is returned in p_price.
+-- The fill price is always the live one, returned in p_price. p_limit (optional)
+-- refuses the order if that price is worse than the caller accepts.
+-- p_client_key (optional) makes a repeat harmless: the same key on the same
+-- account returns the first order instead of trading again.
 -- A refused order is rolled back and then recorded in audit_log.
 -- ---------------------------------------------------------------------------
 CREATE PROCEDURE sp_place_order (
@@ -47,11 +50,14 @@ CREATE PROCEDURE sp_place_order (
     IN  p_stock_id   INT,
     IN  p_side       VARCHAR(4),
     IN  p_qty        INT,
+    IN  p_limit      DECIMAL(10,2),
+    IN  p_client_key CHAR(36),
     OUT p_order_id   INT,
     OUT p_price      DECIMAL(10,2)
 )
-BEGIN
+place: BEGIN
     DECLARE v_locked INT;
+    DECLARE v_same   BOOL;
     DECLARE v_state  CHAR(5);
     DECLARE v_error  VARCHAR(400);
 
@@ -78,6 +84,21 @@ BEGIN
     WHERE account_id = p_account_id
     FOR UPDATE;
 
+    IF p_client_key IS NOT NULL THEN
+        SELECT order_id, price, stock_id = p_stock_id AND side = p_side AND qty = p_qty
+        INTO   p_order_id, p_price, v_same
+        FROM   orders
+        WHERE  account_id = p_account_id AND client_key = p_client_key;
+
+        IF v_same THEN
+            COMMIT;
+            LEAVE place;
+        ELSEIF p_order_id IS NOT NULL THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Order rejected: this request id was used for another order';
+        END IF;
+    END IF;
+
     -- FOR SHARE, so a concurrent sp_tick_prices cannot move it mid-order.
     SELECT current_price INTO p_price
     FROM stock
@@ -89,8 +110,13 @@ BEGIN
             SET MESSAGE_TEXT = 'Order rejected: unknown stock';
     END IF;
 
-    INSERT INTO orders (account_id, stock_id, side, qty, price)
-    VALUES (p_account_id, p_stock_id, p_side, p_qty, p_price);
+    IF (p_side = 'BUY' AND p_price > p_limit) OR (p_side = 'SELL' AND p_price < p_limit) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Order rejected: the market price is worse than your limit';
+    END IF;
+
+    INSERT INTO orders (account_id, stock_id, side, qty, price, client_key)
+    VALUES (p_account_id, p_stock_id, p_side, p_qty, p_price, p_client_key);
 
     SET p_order_id = LAST_INSERT_ID();
 
@@ -348,6 +374,7 @@ BEGIN
         FROM v_account_overview a
         LEFT JOIN margin_call mc ON mc.open_account = a.account_id
         WHERE a.equity < a.maintenance_req
+          AND a.open_positions > 0        -- a debt with nothing left to sell is not a call
           AND mc.call_id IS NULL
         ORDER BY a.account_id;
 
@@ -375,7 +402,7 @@ BEGIN
         WHERE account_id = v_account_id
         FOR UPDATE;
 
-        SELECT maintenance_req - equity INTO v_shortfall
+        SELECT IF(open_positions > 0, maintenance_req - equity, 0) INTO v_shortfall
         FROM v_account_overview
         WHERE account_id = v_account_id;
 
@@ -486,7 +513,8 @@ BEGIN
                 SET MESSAGE_TEXT = 'Cannot liquidate: account is back above maintenance margin';
         END IF;
 
-        WHILE v_equity < v_initial DO   -- initial_req is 0 once everything is sold
+        -- initial_req is 0 once everything is sold, perhaps by the client before this call.
+        WHILE v_initial > 0 AND v_equity < v_initial DO
             SELECT p.stock_id, p.net_qty, s.current_price, s.initial_margin_rate
             INTO   v_stock_id, v_held, v_price, v_rate
             FROM position p
@@ -508,10 +536,6 @@ BEGIN
             SELECT equity, initial_req INTO v_equity, v_initial
             FROM v_account_overview
             WHERE account_id = v_account_id;
-
-            IF v_initial = 0 THEN
-                SET v_equity = GREATEST(v_equity, 0);   -- nothing left to sell
-            END IF;
         END WHILE;
 
         UPDATE margin_call SET status = 'LIQUIDATED' WHERE call_id = p_call_id;

@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 DB_NAME = "margindesk_load"
 SERVER = {
     "host": os.getenv("TEST_DB_HOST", "127.0.0.1"),
-    "port": int(os.getenv("TEST_DB_PORT", "3317")),
+    "port": int(os.getenv("LOAD_DB_PORT", "3318")),
     "user": os.getenv("TEST_DB_USER", "root"),
     "password": os.getenv("TEST_DB_PASSWORD", "margindesk-test"),
 }
@@ -52,16 +52,23 @@ def percentile(ordered, p):
     return ordered[max(0, -(-len(ordered) * p // 100) - 1)] if ordered else None
 
 
-def save(label, name, conn, data):
+def describe_checkout():
+    """The commit under test. LOAD_COMMIT is set when there is no git, as in the container."""
+    if os.getenv("LOAD_COMMIT"):
+        return os.environ["LOAD_COMMIT"]
     git = ["git", "-C", str(ROOT)]
     commit = subprocess.check_output([*git, "rev-parse", "--short", "HEAD"], text=True).strip()
-    dirty = bool(subprocess.check_output(
-        [*git, "status", "--porcelain", "app", "database", "load", "scripts"], text=True))
+    dirty = subprocess.check_output(
+        [*git, "status", "--porcelain", "app", "database", "load", "scripts"], text=True)
+    return commit + (" + uncommitted changes" if dirty else "")
+
+
+def save(label, name, conn, data):
     out = {
         "date": date.today().isoformat(),
-        "commit": commit + (" + uncommitted changes" if dirty else ""),
-        "machine": f"{platform.processor()}, {os.cpu_count()} logical CPUs, "
-                   f"{platform.system()} {platform.release()}",
+        "commit": describe_checkout(),
+        "machine": os.getenv("LOAD_MACHINE") or f"{platform.processor()}, {os.cpu_count()} "
+                   f"logical CPUs, {platform.system()} {platform.release()}",
         "mysql": value(conn, "SELECT VERSION()"),
         "python": platform.python_version(),
         **data,

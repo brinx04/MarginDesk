@@ -16,7 +16,7 @@
 <span class="num {{ 'gain' if value > 0 else ('loss' if value < 0 else 'flat') }}">{{ value|pct }}</span>
 {%- endmacro %}
 
-{% macro order_ticket(accounts, stocks, next_url) %}
+{% macro order_ticket(accounts, stocks, next_url, request_id) %}
 <div class="panel">
   <div class="panel-head">
     <span class="panel-title">Order ticket</span>
@@ -26,6 +26,7 @@
     <form id="order-ticket" method="post" action="{{ url_for('orders.place') }}">
       <input type="hidden" name="side" value="BUY"/>
       <input type="hidden" name="next" value="{{ next_url }}"/>
+      <input type="hidden" name="client_key" value="{{ request_id }}"/>
 
       <div class="side-toggle">
         <button type="button" id="side-buy" class="on-buy">BUY</button>
@@ -62,6 +63,12 @@
           <input type="number" id="ticket-price" readonly tabindex="-1"
                  title="Orders execute at the live market price"/>
         </div>
+      </div>
+
+      <div class="field">
+        <label>Price limit ₹ (optional)</label>
+        <input type="number" name="limit_price" min="0.01" step="0.01"
+               title="Refuse the order if the price has moved past this"/>
       </div>
 
       <div class="hint">

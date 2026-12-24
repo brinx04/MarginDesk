@@ -47,7 +47,7 @@
   <div class="cols cols-sidebar">
 
     <div class="stack">
-      {{ order_ticket(ticket_accounts, watchlist, url_for('dashboard.index')) }}
+      {{ order_ticket(ticket_accounts, watchlist, url_for('dashboard.index'), new_request_id()) }}
       {{ watchlist_panel(watchlist) }}
     </div>
 

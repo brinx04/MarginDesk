@@ -60,6 +60,30 @@ def test_a_rejected_order_is_recorded(db):
     assert "insufficient available margin" in row["message"]
 
 
+@pytest.mark.parametrize("side, limit, accepted", [
+    ("BUY", 100, True), ("BUY", 99.99, False), ("SELL", 100, True), ("SELL", 100.01, False)])
+def test_the_price_limit_protects_the_client(db, side, limit, accepted):
+    account, stock = db.client(), db.stock(100)
+    db.place(account, stock, "BUY", 1)
+    if accepted:
+        db.place(account, stock, side, 1, limit)
+    else:
+        with pytest.raises(Error, match="worse than your limit"):
+            db.place(account, stock, side, 1, limit)
+
+
+def test_repeating_a_request_does_not_trade_twice(db):
+    account, other, stock = db.client(), db.client(), db.stock(100)
+    first = db.place(account, stock, "BUY", 5, key="k1")
+    db.set_price(stock, 200)  # a retry returns the original fill, whatever happened since
+    assert db.call("sp_place_order", account, stock, "BUY", 5, None, "k1", 0, 0)[6:] == (
+        first, 100)
+    assert db.qty(account, stock) == 5
+    with pytest.raises(Error, match="used for another order"):
+        db.place(account, stock, "BUY", 6, key="k1")
+    assert db.place(other, stock, "BUY", 5, key="k1") != first  # keys are per account
+
+
 def test_cancel_only_works_on_a_pending_order(db):
     account, stock = db.client(), db.stock()
     order = db.run("INSERT INTO orders (account_id, stock_id, side, qty, price) "
@@ -283,3 +307,23 @@ def test_tick_moves_prices_within_the_band(db):
     assert after != before
     for stock, price in after.items():
         assert abs(price - before[stock]) <= float(before[stock]) * 0.015 + 0.01
+
+
+def test_liquidating_after_the_client_sold_everything_records_the_debt(db):
+    """A call is open, the client sells out at a loss, then the desk liquidates."""
+    account, stock, call = breached_account(db, price=40)
+    db.place(account, stock, "SELL", 2000)
+    assert db.ledger(account)["cash_bal"] == -20000
+
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.value("SELECT status FROM margin_call WHERE call_id = %s", (call,)) == "LIQUIDATED"
+    assert db.account(account)["status"] == "SUSPENDED"
+
+
+def test_a_debt_without_shares_is_not_called_again(db):
+    """There is nothing to sell; the account is suspended until the debt is paid."""
+    account, _, call = breached_account(db, price=40)
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.ledger(account)["cash_bal"] == -20000
+    db.call("sp_scan_margin_calls", 0)
+    assert db.value("SELECT COUNT(*) FROM margin_call WHERE account_id = %s", (account,)) == 1
