@@ -88,11 +88,13 @@ class Database:
         return self.call("sp_open_client", f"Test {n}", f"t{n}@example.com",
                          f"T{n:09d}", f"ABCDE{n:04d}Z", "LOW", deposit, 0, 0)[7]
 
-    def stock(self, price=100):
+    def stock(self, price=100, initial=1, maintenance=0.25):
+        """A new stock. Paid for in full unless the test asks for leverage."""
         n = next(_ids)
         return self.run("INSERT INTO stock (symbol, company_name, sector, current_price, "
-                        "prev_close) VALUES (%s, %s, 'Test', %s, %s)",
-                        (f"T{n}", f"Test {n}", price, price))
+                        "prev_close, initial_margin_rate, maintenance_margin_rate) "
+                        "VALUES (%s, %s, 'Test', %s, %s, %s, %s)",
+                        (f"T{n}", f"Test {n}", price, price, initial, maintenance))
 
     def set_price(self, stock, price):
         self.run("UPDATE stock SET current_price = %s WHERE stock_id = %s", (price, stock))
@@ -104,6 +106,9 @@ class Database:
     def ledger(self, account):
         return self.one("SELECT cash_bal, margin_used, avail_margin "
                         "FROM ledger_account WHERE account_id = %s", (account,))
+
+    def account(self, account):
+        return self.one("SELECT * FROM v_account_overview WHERE account_id = %s", (account,))
 
     def qty(self, account, stock):
         return self.value("SELECT net_qty FROM position "

@@ -16,11 +16,21 @@ def overview():
 def accounts_for_ticket():
     """Active accounts with free margin -- feeds the order ticket dropdown."""
     return db.query("""
-        SELECT account_id, client_name, avail_margin
+        SELECT account_id, client_name, free_margin
         FROM v_account_overview
         WHERE status = 'ACTIVE'
         ORDER BY account_id
     """)
+
+
+def statement(account_id):
+    """One account with every figure its margin statement explains."""
+    return db.query_one("SELECT * FROM v_account_overview WHERE account_id = %s", (account_id,))
+
+
+def positions(account_id):
+    return db.query("SELECT * FROM v_portfolio WHERE account_id = %s ORDER BY symbol",
+                    (account_id,))
 
 
 def open_client(name, email, phone, pan, risk, deposit):
