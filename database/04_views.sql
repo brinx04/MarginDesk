@@ -85,7 +85,9 @@ JOIN trading_account ta ON ta.account_id = p.account_id
 JOIN user u            ON u.user_id = ta.user_id
 WHERE p.net_qty > 0;
 
--- The order blotter: every order with its fill summary.
+-- The order blotter: every order with its fill summary. STRAIGHT_JOIN
+-- keeps orders first, so the newest come from idx_orders_placed. Without it a change
+-- in table statistics can make MySQL start from the accounts and sort every order.
 CREATE VIEW v_order_blotter AS
 SELECT o.order_id,
        o.account_id,
@@ -101,9 +103,9 @@ SELECT o.order_id,
        o.filled_qty,
        o.last_fill_at
 FROM orders o
-JOIN stock s            ON s.stock_id = o.stock_id
-JOIN trading_account ta ON ta.account_id = o.account_id
-JOIN user u             ON u.user_id = ta.user_id;
+STRAIGHT_JOIN stock s            ON s.stock_id = o.stock_id
+STRAIGHT_JOIN trading_account ta ON ta.account_id = o.account_id
+STRAIGHT_JOIN user u             ON u.user_id = ta.user_id;
 
 -- Where the firm's client money is concentrated, by sector.
 CREATE VIEW v_sector_exposure AS
