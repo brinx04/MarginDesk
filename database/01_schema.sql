@@ -13,6 +13,10 @@ CREATE DATABASE IF NOT EXISTS margin_trading_db
 USE margin_trading_db;
 
 -- Drop in reverse dependency order so the script is rerunnable.
+DROP TABLE IF EXISTS lab_run;
+DROP TABLE IF EXISTS lab_trade;
+DROP TABLE IF EXISTS lab_order;
+DROP TABLE IF EXISTS lab_ledger;
 DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS cash_transaction;
 DROP TABLE IF EXISTS price_history;
@@ -72,7 +76,6 @@ CREATE TABLE demat_account (
 
 -- Funds ledger: cash_bal is the deposited capital, margin_used is blocked
 -- against open positions, avail_margin = cash_bal - margin_used.
--- The CHECKs are what several transaction-lab demos deliberately run into.
 CREATE TABLE ledger_account (
     ledger_id    INT           NOT NULL AUTO_INCREMENT,
     account_id   INT           NOT NULL,
@@ -222,4 +225,62 @@ CREATE TABLE audit_log (
     PRIMARY KEY (log_id),
     KEY idx_audit_category (category),
     KEY idx_audit_time     (created_at)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------------
+-- Transaction lab
+--
+-- The demos break ledgers on purpose, so they get their own. Each run inserts
+-- one lab_ledger row, works on it, and deletes it (orders and trades cascade).
+-- Nothing outside the lab reads these tables.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE lab_ledger (
+    run_id       CHAR(32)      NOT NULL,
+    cash_bal     DECIMAL(15,2) NOT NULL,
+    margin_used  DECIMAL(15,2) NOT NULL,
+    avail_margin DECIMAL(15,2) NOT NULL,
+
+    PRIMARY KEY (run_id),
+    CONSTRAINT chk_lab_avail CHECK (avail_margin >= 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE lab_order (
+    order_id INT           NOT NULL AUTO_INCREMENT,
+    run_id   CHAR(32)      NOT NULL,
+    symbol   VARCHAR(12)   NOT NULL,
+    qty      INT           NOT NULL,
+    price    DECIMAL(10,2) NOT NULL,
+
+    PRIMARY KEY (order_id),
+    KEY idx_laborder_run (run_id),
+    CONSTRAINT fk_laborder_run FOREIGN KEY (run_id) REFERENCES lab_ledger (run_id)
+        ON DELETE CASCADE,
+    CONSTRAINT chk_lab_qty   CHECK (qty > 0),
+    CONSTRAINT chk_lab_price CHECK (price > 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE lab_trade (
+    trade_id INT           NOT NULL AUTO_INCREMENT,
+    order_id INT           NOT NULL,
+    qty      INT           NOT NULL,
+    price    DECIMAL(10,2) NOT NULL,
+
+    PRIMARY KEY (trade_id),
+    KEY idx_labtrade_order (order_id),
+    CONSTRAINT fk_labtrade_order FOREIGN KEY (order_id) REFERENCES lab_order (order_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Finished runs. A visitor's cookie holds the run_id of their own results.
+CREATE TABLE lab_run (
+    run_id     CHAR(32)     NOT NULL,
+    code       CHAR(2)      NOT NULL,
+    status     VARCHAR(20)  NOT NULL,
+    headline   VARCHAR(300) NOT NULL,
+    result     JSON         NOT NULL,
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (run_id),
+    KEY idx_labrun_time (created_at)
 ) ENGINE=InnoDB;
