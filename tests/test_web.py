@@ -131,3 +131,13 @@ def test_redirects_stay_on_this_site(web, target):
     response = web.post("/orders/place", data={"next": target})
     assert response.headers["Location"].startswith("/")
     assert "evil" not in response.headers["Location"]
+
+
+def test_a_missing_database_shows_a_page_not_a_stack_trace(web, monkeypatch):
+    """What a visitor sees while the demo data is rebuilt."""
+    from app.services import risk
+    monkeypatch.setattr(risk, "open_calls", lambda: db_module.query("SELECT * FROM v_gone"))
+    from app import db as db_module
+    response = web.get("/risk")
+    assert response.status_code == 503
+    assert "Back in a moment" in response.text and "v_gone" not in response.text
