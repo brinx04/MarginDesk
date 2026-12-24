@@ -22,7 +22,10 @@ def get(path):
 
 def post(path, page, **form):
     form["csrf_token"] = re.search(r'name="csrf_token" value="([^"]+)"', get(page))[1]
-    with browser.open(URL + path, urllib.parse.urlencode(form).encode(), timeout=30) as response:
+    # Browsers send Referer; over HTTPS the CSRF check insists on it.
+    request = urllib.request.Request(URL + path, urllib.parse.urlencode(form).encode(),
+                                     {"Referer": URL + page})
+    with browser.open(request, timeout=30) as response:
         return response.read().decode()
 
 
