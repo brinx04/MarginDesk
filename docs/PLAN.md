@@ -16,8 +16,8 @@ the tests.
 | 3 | Accounting: exact cost, realised P&L, fill checks, append-only journal | done |
 | 4 | Leverage and liquidation; scan rewritten account by account, which removes the deadlock | done |
 | 5 | Concurrency: safe retries, duplicate-order protection, connection pool | done |
-| 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | next |
-| 7 | Docker | |
+| 6 | Security: login, roles, CSRF, redirects, headers, rate limits, limited database user | done |
+| 7 | Docker | next |
 | 8 | Load tests and tuning, 100,000-operation run | |
 | 9 | Demo with scheduled reset (hosting needs the owner's approval) | |
 | 10 | README, `docs/INTERVIEW.md` | |
@@ -42,8 +42,8 @@ the tests.
 | B2 | The lab can overwrite real changes | Confirmed. A deposit made during demo B2 vanished from the ledger but stayed in the journal. | 2 |
 | B3 | Lab results are shared by all visitors | Confirmed. | 2 |
 | B4 | Savepoint demo uses one session, not two | Confirmed. Only B1 to B3 use two sessions. | docs: 2 |
-| C1 | No login, no CSRF, open redirect | Confirmed. | |
-| C2 | Runs as root with debug on | Confirmed in `.env.example`. | |
+| C1 | No login, no CSRF, open redirect | Confirmed. | 6 |
+| C2 | Runs as root with debug on | Confirmed in `.env.example`. | 6 |
 | C3 | No tests, CI or Docker | Confirmed. | tests and CI: 1 |
 | C4 | README says fills are at the limit price | Confirmed. Orders fill at the live price. | 3 |
 
@@ -61,7 +61,7 @@ the tests.
 | Suspended accounts can withdraw | | 3 |
 | Slow at 1 million orders | The blotter view totals every trade before showing 200 rows; `placed_at` has no index. | |
 | Unpinned, vulnerable dependency range | `requirements.txt` allowed connector versions before 9.1.0 (PYSEC-2026-1685). | 1 |
-| Smaller | Money parsed as `float`; database errors shown to users; seed phone numbers could be real. | |
+| Smaller | Money parsed as `float`; database errors shown to users; seed phone numbers could be real. | 6 |
 
 ## Improvements chosen
 

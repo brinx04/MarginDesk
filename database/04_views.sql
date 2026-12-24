@@ -11,6 +11,12 @@ DROP VIEW IF EXISTS v_order_blotter;
 DROP VIEW IF EXISTS v_sector_exposure;
 DROP VIEW IF EXISTS v_open_margin_calls;
 DROP VIEW IF EXISTS v_reconciliation;
+DROP VIEW IF EXISTS v_client_register;
+DROP VIEW IF EXISTS v_market;
+DROP VIEW IF EXISTS v_trade_journal;
+DROP VIEW IF EXISTS v_cash_journal;
+DROP VIEW IF EXISTS v_margin_calls;
+DROP VIEW IF EXISTS v_price_ticks;
 
 -- One row per trading account with its owner, ledger and margin position.
 --
@@ -161,3 +167,50 @@ LEFT JOIN (
     FROM position
     GROUP BY account_id
 ) p ON p.account_id = l.account_id;
+
+-- ---------------------------------------------------------------------------
+-- The application's database user can read views and nothing else, so each
+-- table a page needs has a view that exposes only the columns it shows.
+-- ---------------------------------------------------------------------------
+
+CREATE VIEW v_client_register AS
+SELECT a.*, u.email, u.phone, u.pan_no, d.dp_id, d.bo_id, ta.opened_at
+FROM v_account_overview a
+JOIN trading_account ta   ON ta.account_id = a.account_id
+JOIN user u               ON u.user_id = a.user_id
+LEFT JOIN demat_account d ON d.user_id = a.user_id;
+
+CREATE VIEW v_market AS
+SELECT stock_id, symbol, company_name, sector, current_price, prev_close,
+       initial_margin_rate, maintenance_margin_rate,
+       ROUND(current_price - prev_close, 2)                      AS day_move,
+       ROUND((current_price - prev_close) / prev_close * 100, 2) AS day_chg
+FROM stock;
+
+CREATE VIEW v_trade_journal AS
+SELECT t.trade_id, o.order_id, o.account_id, u.name AS client_name, s.symbol, o.side,
+       t.qty, t.price, t.qty * t.price AS value, t.executed_at
+FROM trade t
+JOIN orders o           ON o.order_id = t.order_id
+JOIN trading_account ta ON ta.account_id = o.account_id
+JOIN user u             ON u.user_id = ta.user_id
+JOIN stock s            ON s.stock_id = o.stock_id;
+
+CREATE VIEW v_cash_journal AS
+SELECT ct.txn_id, ct.account_id, u.name AS client_name, ct.txn_type, ct.amount,
+       ct.balance_after, ct.note, ct.created_at
+FROM cash_transaction ct
+JOIN trading_account ta ON ta.account_id = ct.account_id
+JOIN user u             ON u.user_id = ta.user_id;
+
+CREATE VIEW v_margin_calls AS
+SELECT mc.call_id, mc.account_id, u.name AS client_name, mc.amount, mc.deadline,
+       mc.status, mc.created_at
+FROM margin_call mc
+JOIN trading_account ta ON ta.account_id = mc.account_id
+JOIN user u             ON u.user_id = ta.user_id;
+
+CREATE VIEW v_price_ticks AS
+SELECT ph.price_id, ph.captured_at, s.symbol, ph.price
+FROM price_history ph
+JOIN stock s ON s.stock_id = ph.stock_id;

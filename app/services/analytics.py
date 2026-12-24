@@ -2,7 +2,7 @@
 
 Each entry is a named, read-only query. The route only ever executes SQL
 from this registry (never user input), so the page is injection-safe.
-The same set ships as database/analytics.sql for CLI use.
+database/analytics.sql is the same set for the mysql CLI; a test keeps them equal.
 """
 
 from app import db
@@ -11,104 +11,87 @@ QUERIES = [
     {
         "key": "margin-utilisation",
         "title": "Margin utilisation above 50%",
-        "blurb": "Accounts with more than half their capital blocked against positions.",
+        "blurb": "Accounts with more than half their cash blocked against positions.",
         "sql": """
-            SELECT l.account_id, u.name AS client,
-                   l.cash_bal, l.margin_used,
-                   ROUND(l.margin_used / l.cash_bal * 100, 1) AS utilisation_pct
-            FROM ledger_account l
-            JOIN trading_account ta ON ta.account_id = l.account_id
-            JOIN user u             ON u.user_id = ta.user_id
-            WHERE l.margin_used > l.cash_bal * 0.5
+            SELECT account_id, client_name, cash_bal, margin_used,
+                   ROUND(margin_used / cash_bal * 100, 1) AS utilisation_pct
+            FROM v_account_overview
+            WHERE cash_bal > 0 AND margin_used > cash_bal * 0.5
             ORDER BY utilisation_pct DESC
         """,
     },
     {
         "key": "sector-exposure",
         "title": "Sector-wise exposure of the client book",
-        "blurb": "Where client money is concentrated, via the v_sector_exposure view.",
-        "sql": "SELECT * FROM v_sector_exposure ORDER BY market_value DESC",
+        "blurb": "Where client money is concentrated.",
+        "sql": """
+            SELECT * FROM v_sector_exposure ORDER BY market_value DESC
+        """,
     },
     {
         "key": "open-margin-calls",
         "title": "Clients with open margin calls",
-        "blurb": "The risk desk worklist, joined across four tables.",
-        "sql": "SELECT * FROM v_open_margin_calls ORDER BY deadline",
+        "blurb": "The risk desk worklist.",
+        "sql": """
+            SELECT * FROM v_open_margin_calls ORDER BY deadline
+        """,
     },
     {
         "key": "dormant-accounts",
         "title": "Dormant accounts",
         "blurb": "Trading accounts that have never placed an order (anti-join).",
         "sql": """
-            SELECT ta.account_id, u.name AS client, ta.opened_at
-            FROM trading_account ta
-            JOIN user u ON u.user_id = ta.user_id
-            LEFT JOIN orders o ON o.account_id = ta.account_id
-            WHERE o.order_id IS NULL
+            SELECT a.account_id, a.client_name, a.opened_at
+            FROM v_client_register a
+            WHERE NOT EXISTS (SELECT 1 FROM v_order_blotter o
+                              WHERE o.account_id = a.account_id)
         """,
     },
     {
         "key": "unfilled-orders",
         "title": "Orders without a fill",
-        "blurb": "Resting or cancelled orders -- everything with no trade against it.",
+        "blurb": "Resting or cancelled orders: everything with no trade against it.",
         "sql": """
-            SELECT o.order_id, u.name AS client, s.symbol, o.side, o.qty,
-                   o.price, o.status, o.placed_at
-            FROM orders o
-            JOIN stock s            ON s.stock_id = o.stock_id
-            JOIN trading_account ta ON ta.account_id = o.account_id
-            JOIN user u             ON u.user_id = ta.user_id
-            WHERE o.order_id NOT IN (SELECT order_id FROM trade)
-            ORDER BY o.placed_at DESC
+            SELECT order_id, client_name, symbol, side, qty, price, status, placed_at
+            FROM v_order_blotter
+            WHERE filled_qty = 0
+            ORDER BY placed_at DESC
+            LIMIT 200
         """,
     },
     {
         "key": "diversification",
         "title": "Diversified accounts",
-        "blurb": "Accounts holding more than one stock, with position counts.",
+        "blurb": "Accounts holding more than one stock.",
         "sql": """
-            SELECT p.account_id, u.name AS client,
-                   COUNT(DISTINCT p.stock_id) AS distinct_stocks,
-                   ROUND(SUM(p.net_qty * s.current_price), 2) AS book_value
-            FROM position p
-            JOIN stock s            ON s.stock_id = p.stock_id
-            JOIN trading_account ta ON ta.account_id = p.account_id
-            JOIN user u             ON u.user_id = ta.user_id
-            GROUP BY p.account_id, u.name
-            HAVING COUNT(DISTINCT p.stock_id) > 1
-            ORDER BY distinct_stocks DESC
+            SELECT account_id, client_name,
+                   COUNT(*) AS distinct_stocks, SUM(market_value) AS book_value
+            FROM v_portfolio
+            GROUP BY account_id, client_name
+            HAVING COUNT(*) > 1
+            ORDER BY distinct_stocks DESC, book_value DESC
         """,
     },
     {
         "key": "vwap",
         "title": "Volume-weighted average trade price per account",
-        "blurb": "Classic aggregate: SUM(qty x price) / SUM(qty) across every fill.",
+        "blurb": "SUM(qty x price) / SUM(qty) across every fill.",
         "sql": """
-            SELECT o.account_id, u.name AS client,
-                   SUM(t.qty)                                   AS shares_traded,
-                   ROUND(SUM(t.qty * t.price) / SUM(t.qty), 2)  AS vwap
-            FROM trade t
-            JOIN orders o           ON o.order_id = t.order_id
-            JOIN trading_account ta ON ta.account_id = o.account_id
-            JOIN user u             ON u.user_id = ta.user_id
-            GROUP BY o.account_id, u.name
+            SELECT account_id, client_name, SUM(qty) AS shares_traded,
+                   ROUND(SUM(value) / SUM(qty), 2) AS vwap
+            FROM v_trade_journal
+            GROUP BY account_id, client_name
             ORDER BY shares_traded DESC
         """,
     },
     {
         "key": "trade-journal",
-        "title": "Full trade journal",
-        "blurb": "Every fill with client, stock and value -- a five-table join.",
+        "title": "Latest trades",
+        "blurb": "The 40 most recent fills, a five-table join.",
         "sql": """
-            SELECT t.trade_id, u.name AS client, s.symbol, o.side,
-                   t.qty, t.price, ROUND(t.qty * t.price, 2) AS value,
-                   t.executed_at
-            FROM trade t
-            JOIN orders o           ON o.order_id = t.order_id
-            JOIN trading_account ta ON ta.account_id = o.account_id
-            JOIN user u             ON u.user_id = ta.user_id
-            JOIN stock s            ON s.stock_id = o.stock_id
-            ORDER BY t.executed_at DESC
+            SELECT trade_id, client_name, symbol, side, qty, price, value, executed_at
+            FROM v_trade_journal
+            ORDER BY trade_id DESC
             LIMIT 40
         """,
     },
@@ -117,63 +100,54 @@ QUERIES = [
         "title": "Turnover per account",
         "blurb": "Trade count and gross traded value, most active first.",
         "sql": """
-            SELECT o.account_id, u.name AS client,
-                   COUNT(t.trade_id)                 AS fills,
-                   ROUND(SUM(t.qty * t.price), 2)    AS gross_turnover
-            FROM trade t
-            JOIN orders o           ON o.order_id = t.order_id
-            JOIN trading_account ta ON ta.account_id = o.account_id
-            JOIN user u             ON u.user_id = ta.user_id
-            GROUP BY o.account_id, u.name
+            SELECT account_id, client_name, COUNT(*) AS fills, SUM(value) AS gross_turnover
+            FROM v_trade_journal
+            GROUP BY account_id, client_name
             ORDER BY gross_turnover DESC
         """,
     },
     {
         "key": "above-average",
         "title": "Stocks priced above the market average",
-        "blurb": "Scalar subquery in the WHERE clause.",
+        "blurb": "A scalar subquery.",
         "sql": """
             SELECT symbol, company_name, sector, current_price,
-                   ROUND((SELECT AVG(current_price) FROM stock), 2) AS market_avg
-            FROM stock
-            WHERE current_price > (SELECT AVG(current_price) FROM stock)
+                   ROUND((SELECT AVG(current_price) FROM v_market), 2) AS market_avg
+            FROM v_market
+            WHERE current_price > (SELECT AVG(current_price) FROM v_market)
             ORDER BY current_price DESC
         """,
     },
     {
         "key": "day-movers",
         "title": "Today's movers",
-        "blurb": "Percent change against previous close, best to worst.",
+        "blurb": "Current price against the previous close.",
         "sql": """
-            SELECT symbol, company_name, prev_close, current_price,
-                   ROUND(current_price - prev_close, 2)                      AS move,
-                   ROUND((current_price - prev_close) / prev_close * 100, 2) AS pct_chg
-            FROM stock
-            ORDER BY pct_chg DESC
+            SELECT symbol, company_name, prev_close, current_price, day_move, day_chg
+            FROM v_market
+            ORDER BY day_chg DESC
         """,
     },
     {
         "key": "cash-flow",
         "title": "Cash flow per account",
-        "blurb": "Deposits vs withdrawals with a conditional-aggregation pivot.",
+        "blurb": "Money in and out, and what trading added (conditional aggregation).",
         "sql": """
-            SELECT ct.account_id, u.name AS client,
-                   SUM(CASE WHEN ct.txn_type = 'DEPOSIT'    THEN ct.amount ELSE 0 END) AS deposits,
-                   SUM(CASE WHEN ct.txn_type = 'WITHDRAWAL' THEN ct.amount ELSE 0 END)
-                       AS withdrawals,
-                   SUM(CASE WHEN ct.txn_type = 'DEPOSIT'    THEN ct.amount
-                            ELSE -ct.amount END)                                       AS net_flow
-            FROM cash_transaction ct
-            JOIN trading_account ta ON ta.account_id = ct.account_id
-            JOIN user u             ON u.user_id = ta.user_id
-            GROUP BY ct.account_id, u.name
-            ORDER BY net_flow DESC
+            SELECT account_id, client_name,
+                   SUM(IF(txn_type = 'DEPOSIT',    amount, 0)) AS deposits,
+                   SUM(IF(txn_type = 'WITHDRAWAL', amount, 0)) AS withdrawals,
+                   SUM(CASE txn_type WHEN 'REALISED_PROFIT' THEN amount
+                                     WHEN 'REALISED_LOSS'   THEN -amount
+                                     ELSE 0 END)               AS realised_pnl
+            FROM v_cash_journal
+            GROUP BY account_id, client_name
+            ORDER BY account_id
         """,
     },
     {
         "key": "biggest-positions",
         "title": "Largest positions on the book",
-        "blurb": "Top 10 by market value from the v_portfolio view.",
+        "blurb": "Top ten by market value.",
         "sql": """
             SELECT account_id, client_name, symbol, net_qty, avg_price,
                    current_price, market_value, unrealized_pnl, pnl_pct
@@ -185,12 +159,11 @@ QUERIES = [
     {
         "key": "price-path",
         "title": "Recent price ticks",
-        "blurb": "Latest rows from the trigger-maintained price_history journal.",
+        "blurb": "The journal kept by trg_stock_price_history.",
         "sql": """
-            SELECT ph.captured_at, s.symbol, ph.price
-            FROM price_history ph
-            JOIN stock s ON s.stock_id = ph.stock_id
-            ORDER BY ph.price_id DESC
+            SELECT captured_at, symbol, price
+            FROM v_price_ticks
+            ORDER BY price_id DESC
             LIMIT 36
         """,
     },

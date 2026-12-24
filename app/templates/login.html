@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Sign in · MarginDesk{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Sign in</h1>
+  <div class="sub">MarginDesk is a simulated margin brokerage. All clients, prices and money are made up.</div>
+  <div class="rule"></div>
+</div>
+
+<div style="max-width:360px" class="stack">
+  {% if demo %}
+  <div class="panel">
+    <div class="panel-head"><span class="panel-title">Try the demo</span></div>
+    <div class="panel-body">
+      <form method="post" action="{{ url_for('auth.demo') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <button class="btn btn-buy btn-block" type="submit">Enter as a demo operator</button>
+      </form>
+      <p class="cell-sub" style="margin-top:10px">No account needed. You can trade, move funds and run the
+        transaction lab. Everyone shares the same sample data, and it is reset regularly.</p>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="panel">
+    <div class="panel-head"><span class="panel-title">Staff sign-in</span></div>
+    <div class="panel-body">
+      <form method="post" action="{{ url_for('auth.login') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" required maxlength="50" autocomplete="username"/>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required autocomplete="current-password"/>
+        </div>
+        <button class="btn btn-block" type="submit">Sign in</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
