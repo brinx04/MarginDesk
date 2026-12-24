@@ -315,3 +315,23 @@ def test_newest_first_views_start_at_their_own_table(db, view, table):
     """Starting anywhere else means sorting every row; docs/decisions/0007-tuning.md."""
     plan = db.value(f"EXPLAIN FORMAT=TREE SELECT * FROM {view}")
     assert re.findall(r"scan on (\w+)", plan) == [table]
+
+
+def test_liquidating_after_the_client_sold_everything_records_the_debt(db):
+    """A call is open, the client sells out at a loss, then the desk liquidates."""
+    account, stock, call = breached_account(db, price=40)
+    db.place(account, stock, "SELL", 2000)
+    assert db.ledger(account)["cash_bal"] == -20000
+
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.value("SELECT status FROM margin_call WHERE call_id = %s", (call,)) == "LIQUIDATED"
+    assert db.account(account)["status"] == "SUSPENDED"
+
+
+def test_a_debt_without_shares_is_not_called_again(db):
+    """There is nothing to sell; the account is suspended until the debt is paid."""
+    account, _, call = breached_account(db, price=40)
+    db.call("sp_resolve_margin_call", call, "LIQUIDATE")
+    assert db.ledger(account)["cash_bal"] == -20000
+    db.call("sp_scan_margin_calls", 0)
+    assert db.value("SELECT COUNT(*) FROM margin_call WHERE account_id = %s", (account,)) == 1
