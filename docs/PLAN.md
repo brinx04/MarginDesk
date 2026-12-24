@@ -61,6 +61,7 @@ the tests.
 | Suspended accounts can withdraw | | 3 |
 | Slow at 1 million orders | The blotter view totals every trade before showing 200 rows; `placed_at` has no index. | 8 |
 | Unpinned, vulnerable dependency range | `requirements.txt` allowed connector versions before 9.1.0 (PYSEC-2026-1685). | 1 |
+| Liquidation fails when the client has already sold everything; a debt is called again by every scan | Found by the randomised test in CI, in the new liquidation code. | 5 |
 | Smaller | Money parsed as `float`; database errors shown to users; seed phone numbers could be real. | 6 |
 
 ## Improvements chosen

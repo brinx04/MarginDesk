@@ -1,6 +1,6 @@
 {
   "date": "2026-12-24",
-  "commit": "acf91de",
+  "commit": "2d97655",
   "machine": "Intel i7-13650HX laptop, plugged in, Performance power plan, 20 logical CPUs, 7.6 GiB Docker VM, Windows 11",
   "mysql": "8.4.13",
   "python": "3.13.18",
@@ -8,21 +8,21 @@
     {
       "profile": "everything",
       "clients": 50,
-      "seconds": 52.6,
-      "p50_ms": 9.3,
-      "p95_ms": 21.0,
+      "seconds": 70.0,
+      "p50_ms": 11.3,
+      "p95_ms": 32.1,
       "attempts": 250000,
       "outcomes": {
-        "ok": 160644,
-        "withdraw: ok": 28432,
-        "scan: ok": 2443,
-        "order: ok": 95090,
-        "business rule": 89356,
-        "order: business rule": 80066,
-        "deposit: ok": 24895,
-        "close call: ok": 9784,
-        "withdraw: business rule": 9008,
-        "close call: business rule": 282
+        "ok": 162194,
+        "order: ok": 107316,
+        "withdraw: ok": 18430,
+        "scan: ok": 2450,
+        "deposit: ok": 24927,
+        "business rule": 87806,
+        "close call: business rule": 972,
+        "order: business rule": 67840,
+        "close call: ok": 9071,
+        "withdraw: business rule": 18994
       },
       "errors": 0,
       "error_pct": 0.0,
@@ -31,14 +31,16 @@
       "accounts": 110,
       "checks_failed": {},
       "checks_run": 9,
-      "requests_per_s": 4754.0,
+      "requests_per_s": 3570.7,
       "margin_calls": {
         "OPEN": 0,
-        "RESOLVED": 13,
-        "LIQUIDATED": 97
+        "RESOLVED": 155,
+        "LIQUIDATED": 541
       },
-      "liquidation_sales": 157,
-      "trades": 95267
+      "liquidation_sales": 1480,
+      "accounts_in_debt_at_end": 0,
+      "liquidations_that_left_a_debt": 266,
+      "trades": 108816
     }
   ]
 }
