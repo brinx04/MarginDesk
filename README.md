@@ -195,3 +195,5 @@ decisions: [testing](docs/decisions/0001-test-on-real-mysql.md),
 [security](docs/decisions/0006-security.md),
 [tuning](docs/decisions/0007-tuning.md),
 [demo hosting](docs/decisions/0008-demo-hosting.md)
+
+Released under the [MIT License](LICENSE).
